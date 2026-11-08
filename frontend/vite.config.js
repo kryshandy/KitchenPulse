@@ -8,12 +8,12 @@ export default defineConfig({
     host: true,          // ✅ accessible depuis toutes les machines du réseau
     proxy: {
       '/api': {
-        target: 'http://10.247.191.245:3001',  // ✅ IP du serveur backend
+        target: 'http://localhost:3001',  // ✅ IP du serveur backend
         changeOrigin: true,
       },
       // ✅ FIX IMAGES : proxy les uploads aussi vers le serveur backend
       '/uploads': {
-        target: 'http://10.247.191.245:3001',
+        target: 'http://localhost:3001',
         changeOrigin: true,
       },
     },

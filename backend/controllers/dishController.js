@@ -3,7 +3,7 @@ const pool = require('../config/db');
 
 // ✅ FIX RÉSEAU : préfixe absolu pour les images
 // Toutes les machines du réseau verront les images correctement
-const SERVER_BASE_URL = process.env.SERVER_BASE_URL || 'http://10.247.191.245:3001';
+const SERVER_BASE_URL = process.env.SERVER_BASE_URL || 'http://10.170.16.245:3001';
 
 // Helper : transformer image_url relative en URL absolue
 const absoluteImg = (image_url) => {
