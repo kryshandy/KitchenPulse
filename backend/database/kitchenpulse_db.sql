@@ -9,7 +9,7 @@
 
 SET SQL_MODE = "NO_AUTO_VALUE_ON_ZERO";
 START TRANSACTION;
-SET time_zone = "+00:00";
+SET time_zone = "+00:00";trg_commande_total_after_item_insert
 
 
 /*!40101 SET @OLD_CHARACTER_SET_CLIENT=@@CHARACTER_SET_CLIENT */;
@@ -469,16 +469,7 @@ INSERT INTO `order_items` (`id`, `commande_id`, `plat_id`, `quantity`, `unit_pri
 --
 -- Déclencheurs `order_items`
 --
-DELIMITER $$
-CREATE TRIGGER `trg_commande_total_after_item_insert` AFTER INSERT ON `order_items` FOR EACH ROW BEGIN
-  UPDATE `commandes`
-  SET
-    `subtotal`     = `subtotal`     + NEW.item_total,
-    `total_amount` = `subtotal`     + NEW.item_total + `tax_amount` - `discount_amount`
-  WHERE `id` = NEW.commande_id;
-END
-$$
-DELIMITER ;
+
 DELIMITER $$
 CREATE TRIGGER `trg_order_items_bi` BEFORE INSERT ON `order_items` FOR EACH ROW BEGIN
   SET NEW.created_at = NOW();
