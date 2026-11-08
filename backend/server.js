@@ -1,8 +1,15 @@
+require('dotenv').config();
+
 const express    = require('express');
 const cors       = require('cors');
 const http       = require('http');
 const path       = require('path');
 const { Server } = require('socket.io');
+
+if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32) {
+  throw new Error('JWT_SECRET manquant ou trop court (32 caracteres minimum)');
+}
+
 require('dotenv').config();
 
 // ── Routes ─────────────────────────────────────────────────────
@@ -64,7 +71,7 @@ const PORT = process.env.PORT || 3001;
 // ✅ FIX RÉSEAU : écoute sur toutes les interfaces (0.0.0.0)
 // Toutes les machines du réseau peuvent maintenant atteindre le backend
 server.listen(PORT, '0.0.0.0', () => {
-  const ip = process.env.SERVER_IP || '10.247.191.245';
+  const ip = process.env.SERVER_IP || '10.170.16.245';
   console.log(`\nKitchenPulse backend → http://localhost:${PORT}`);
   console.log(`KitchenPulse réseau  → http://${ip}:${PORT}`);
   console.log('Routes actives : auth, dishes, orders, tables, users, stats, reviews, notifications, payments\n');

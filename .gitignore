@@ -1,28 +1,20 @@
-<<<<<<< HEAD
-# Ignorer les dépendances du frontend
-frontend/node_modules/
-backend/node_modules/
-=======
-<<<<<<< HEAD
-node_modules/
-=======
-# Env
+# Secrets
 .env
-backend/.env
+.env.*
+!.env.example
 
-# Dépendances
+# Dépendances et builds
 node_modules/
-backend/node_modules/
-frontend/node_modules/
+dist/
+build/
+coverage/
 
-# Build
-frontend/dist/
-
-# Logs
+# Fichiers générés
+backend/uploads/
 *.log
 
-# OS
+# Système et éditeurs
 .DS_Store
 Thumbs.db
->>>>>>> origin/feature/cuisinier
->>>>>>> feature/tests
+.vscode/
+.idea/
