@@ -2,7 +2,7 @@ const bcrypt = require('bcryptjs');
 const jwt    = require('jsonwebtoken');
 const pool   = require('../config/db');
 
-const SECRET  = process.env.JWT_SECRET || 'kitchenpulse_secret';
+const SECRET  = process.env.JWT_SECRET ;
 const EXPIRES = '7d';
 
 // -- POST /api/auth/register -----------------------------------
