@@ -120,51 +120,89 @@ exports.getOrderById = async (req, res) => {
 // -- POST /api/orders ------------------------------------------
 exports.createOrder = async (req, res) => {
   const { table_id, notes, items } = req.body;
-  if (!table_id || !items?.length) {
+
+  // 1. Validation stricte des entrées
+  const tableId = Number(table_id);
+  if (!Number.isInteger(tableId) || tableId < 1 ||
+      !Array.isArray(items) || items.length === 0 || items.length > 50) {
     return res.status(400).json({ message: 'table_id et items sont requis' });
   }
+  const lignes = [];
+  for (const it of items) {
+    const platId   = Number(it?.plat_id);
+    const quantity = Number(it?.quantity);
+    if (!Number.isInteger(platId) || platId < 1 ||
+        !Number.isInteger(quantity) || quantity < 1 || quantity > 20) {
+      return res.status(400).json({ message: 'Ligne de commande invalide' });
+    }
+    lignes.push({ plat_id: platId, quantity });
+  }
+  const cleanNotes = (typeof notes === 'string' && notes.trim()) ? notes.trim().slice(0, 300) : null;
 
+  const conn = await pool.getConnection();
+  let commandeId, orderNumber, tableNumero = null, total = 0;
   try {
-    // ✅ Récupérer les vrais prix depuis la BD
-    const platIds = items.map(i => i.plat_id);
-    const [plats] = await pool.query(
-      `SELECT id, price FROM plats WHERE id IN (?)`, [platIds]
-    );
-    const priceMap = {};
-    plats.forEach(p => { priceMap[p.id] = Number(p.price); });
+    await conn.beginTransaction();
 
-    // ✅ Calculer le total avec les prix BD
-    let total = 0;
-    const itemsAvecPrix = items.map(i => {
-      const unitPrice = priceMap[i.plat_id];
-      const itemTotal = unitPrice * Number(i.quantity);
-      total += itemTotal;
-      return { ...i, unit_price: unitPrice, item_total: itemTotal };
+    // 2. La table existe et est active
+    const [tables] = await conn.execute(
+      'SELECT id, table_number FROM tables_restaurant WHERE id = ? AND is_active = 1', [tableId]
+    );
+    if (!tables.length) {
+      await conn.rollback();
+      return res.status(404).json({ message: 'Table inconnue' });
+    }
+    tableNumero = tables[0].table_number;
+
+    // 3. Prix lus en base, uniquement pour des plats actifs
+    const platIds = [...new Set(lignes.map(l => l.plat_id))];
+    const [plats] = await conn.query(
+      'SELECT id, price FROM plats WHERE id IN (?) AND is_active = 1', [platIds]
+    );
+    const priceMap = new Map(plats.map(p => [Number(p.id), Number(p.price)]));
+    if (priceMap.size !== platIds.length) {
+      await conn.rollback();
+      return res.status(400).json({ message: 'Un plat est indisponible' });
+    }
+
+    // 4. Total calculé UNE seule fois, côté serveur
+    const lignesAvecPrix = lignes.map(l => {
+      const unit_price = priceMap.get(l.plat_id);
+      const item_total = unit_price * l.quantity;
+      total += item_total;
+      return { ...l, unit_price, item_total };
     });
 
-    const [result] = await pool.execute(
+    // 5. Insertion de la commande et de ses lignes
+    const [result] = await conn.execute(
       `INSERT INTO commandes (user_id, table_id, notes, subtotal, total_amount, order_number, status, payment_status, opened_at)
        VALUES (?, ?, ?, ?, ?, 'TEMP', 'RECUE', 'EN_ATTENTE', NOW())`,
-      [req.user.id, table_id, notes || null, total, total]
+      [req.user.id, tableId, cleanNotes, total, total]
     );
-    const commandeId = result.insertId;
+    commandeId = result.insertId;
 
-    for (const item of itemsAvecPrix) {
-      await pool.execute(
+    for (const l of lignesAvecPrix) {
+      await conn.execute(
         'INSERT INTO order_items (commande_id, plat_id, quantity, unit_price, item_total) VALUES (?, ?, ?, ?, ?)',
-        [commandeId, item.plat_id, item.quantity, item.unit_price, item.item_total]
+        [commandeId, l.plat_id, l.quantity, l.unit_price, l.item_total]
       );
     }
 
-    const orderNumber = `KP-${String(commandeId).padStart(4, '0')}`;
-    await pool.execute('UPDATE commandes SET order_number = ? WHERE id = ?', [orderNumber, commandeId]);
+    orderNumber = `KP-${String(commandeId).padStart(4, '0')}`;
+    await conn.execute('UPDATE commandes SET order_number = ? WHERE id = ?', [orderNumber, commandeId]);
 
-    // Payload enrichi pour la cuisine via Socket.io
+    await conn.commit();
+  } catch (err) {
+    await conn.rollback();
+    console.error('createOrder:', err);
+    return res.status(500).json({ message: 'Erreur serveur' });
+  } finally {
+    conn.release();
+  }
+
+  // 6. Temps réel : seulement APRÈS la validation de la transaction
+  try {
     if (req.io) {
-      const [tableRows] = await pool.execute(
-        'SELECT table_number FROM tables_restaurant WHERE id = ?',
-        [table_id]
-      );
       const [itemRows] = await pool.query(
         `SELECT oi.quantity, oi.unit_price, oi.item_total,
                 p.name AS plat_nom, p.prep_time_minutes
@@ -173,24 +211,22 @@ exports.createOrder = async (req, res) => {
          WHERE oi.commande_id = ?`,
         [commandeId]
       );
-
       req.io.to('cuisine').emit('new_order', {
         commande_id:  commandeId,
         order_number: orderNumber,
-        table_numero: tableRows[0]?.table_number ?? null,
+        table_numero: tableNumero,
         client:       { id: req.user.id, prenom: req.user.first_name },
-        notes:        notes || null,
+        notes:        cleanNotes,
         total:        total,
         items:        itemRows,
         created_at:   new Date().toISOString(),
       });
     }
-
-    return res.status(201).json({ commande_id: commandeId, order_number: orderNumber, total_amount: total });
-  } catch (err) {
-    console.error('createOrder:', err);
-    return res.status(500).json({ message: 'Erreur serveur', detail: err.message });
+  } catch (e) {
+    console.error('createOrder (socket):', e);
   }
+
+  return res.status(201).json({ commande_id: commandeId, order_number: orderNumber, total_amount: total });
 };
 
 // -- DELETE /api/orders/:id ------------------------------------
