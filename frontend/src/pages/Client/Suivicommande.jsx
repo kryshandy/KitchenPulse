@@ -152,7 +152,7 @@ function PayModal({ order, T, onClose, onDone }) {
                 <div style={{ color: T.green, display: 'flex', justifyContent: 'center', marginBottom: 10 }}>
                   <IcCheck size={40} color={T.green} />
                 </div>
-                <p style={{ color: T.green, fontWeight: 700, fontSize: 16 }}>Paiement confirmé !</p>
+                <p style={{ color: T.green, fontWeight: 700, fontSize: 16 }}>Demande de paiement envoyée !</p>
                 <p style={{ color: T.muted, fontSize: 13, marginTop: 6 }}>Passage aux avis…</p>
               </div>
             ) : (
