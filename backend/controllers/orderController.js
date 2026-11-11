@@ -122,8 +122,10 @@ exports.createOrder = async (req, res) => {
   const { table_id, notes, items } = req.body;
 
   // 1. Validation stricte des entrées
-  const tableId = Number(table_id);
-  if (!Number.isInteger(tableId) || tableId < 1 ||
+   // table_id vide = commande en livraison (pseudo-table numéro 0)
+  const isDelivery = table_id === null || table_id === undefined || table_id === '';
+  const tableId    = isDelivery ? null : Number(table_id);
+  if ((!isDelivery && (!Number.isInteger(tableId) || tableId < 1)) ||
       !Array.isArray(items) || items.length === 0 || items.length > 50) {
     return res.status(400).json({ message: 'table_id et items sont requis' });
   }
@@ -145,13 +147,14 @@ exports.createOrder = async (req, res) => {
     await conn.beginTransaction();
 
     // 2. La table existe et est active
-    const [tables] = await conn.execute(
-      'SELECT id, table_number FROM tables_restaurant WHERE id = ? AND is_active = 1', [tableId]
-    );
+    const [tables] = isDelivery
+      ? await conn.execute('SELECT id, table_number FROM tables_restaurant WHERE table_number = 0 AND is_active = 1 LIMIT 1')
+      : await conn.execute('SELECT id, table_number FROM tables_restaurant WHERE id = ? AND is_active = 1', [tableId]);
     if (!tables.length) {
       await conn.rollback();
-      return res.status(404).json({ message: 'Table inconnue' });
+      return res.status(404).json({ message: isDelivery ? 'Livraison indisponible' : 'Table inconnue' });
     }
+    const resolvedTableId = tables[0].id;
     tableNumero = tables[0].table_number;
 
     // 3. Prix lus en base, uniquement pour des plats actifs
@@ -175,7 +178,7 @@ exports.createOrder = async (req, res) => {
 
     // 5. Insertion de la commande et de ses lignes
     const [result] = await conn.execute(
-      `INSERT INTO commandes (user_id, table_id, notes, subtotal, total_amount, order_number, status, payment_status, opened_at)
+      `INSERT INTO commandes (      [req.user.id, resolvedTableId, cleanNotes, total, total])
        VALUES (?, ?, ?, ?, ?, 'TEMP', 'RECUE', 'EN_ATTENTE', NOW())`,
       [req.user.id, tableId, cleanNotes, total, total]
     );
