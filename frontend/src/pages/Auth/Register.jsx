@@ -284,8 +284,11 @@ export default function Register({ onSwitch }) {
       if (data.token) {
         login(data.token, data.user);
       } else {
-        setSuccess('Compte créé ! Redirection…');
-        setTimeout(() => (onSwitch ? onSwitch() : navigate('/login')), 1500);
+        const staff = form.role !== 'CLIENT';
+        setSuccess(staff
+          ? 'Compte créé ! Un administrateur doit le valider avant votre première connexion.'
+          : 'Compte créé ! Connectez-vous maintenant pour accéder à votre compte.');
+        setTimeout(() => (onSwitch ? onSwitch() : navigate('/login')), staff ? 4000 : 2500);
       }
     } catch (err) {
       setError(err.response?.data?.message || "Erreur lors de l'inscription.");
@@ -413,6 +416,7 @@ export default function Register({ onSwitch }) {
                 icon={<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>} />
 
               {error && <div style={{ background: C.errorBg, border: `1px solid ${C.error}40`, borderRadius: 10, padding: '10px 14px', marginBottom: 14, color: C.error, fontSize: 13 }}>{error}</div>}
+              {success && <div style={{ background: C.successBg, border: `1px solid ${C.success}40`, borderRadius: 10, padding: '10px 14px', marginBottom: 14, color: C.success, fontSize: 13 }}>{success}</div>}
 
               <button onClick={handleNext} disabled={loading} className="submit-btn"
                 style={{ width: '100%', padding: 14, background: C.accent, border: 'none', borderRadius: 11, color: '#fff', fontSize: 15, fontWeight: 700, cursor: loading ? 'not-allowed' : 'pointer', fontFamily: C.font, marginTop: 4 }}>

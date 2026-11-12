@@ -1,4 +1,5 @@
 const jwt = require('jsonwebtoken');
+const pool = require('../config/db');
 
 // Mapping rôle -> rooms automatiques
 const ROLE_ROOMS = {
@@ -46,10 +47,15 @@ exports.initSocket = (io) => {
     // -- Client : suivre une commande spécifique --
     // Les changements de statut passent uniquement par REST (PATCH /api/orders/:id/status)
     // qui se charge lui-même d'émettre sur les bonnes rooms — pas de doublon ici
-    socket.on('track_order', ({ orderId }) => {
-      if (!orderId) return;
-      socket.join(`order:${orderId}`);
-      console.log('[Socket] Suivi commande :', orderId, '|', first_name);
+      socket.on('track_order', async ({ orderId }) => {
+      const id = Number(orderId);
+      if (!Number.isInteger(id) || id < 1) return;
+      const isStaff = ['serveur', 'cuisinier', 'admin'].includes(String(role).toLowerCase());
+      if (!isStaff) {
+        const [rows] = await pool.query('SELECT id FROM commandes WHERE id = ? AND user_id = ?', [id, userId]);
+        if (!rows.length) return;
+      }
+      socket.join(`order:${id}`);
     });
 
     // -- Déconnexion --

@@ -52,7 +52,7 @@ exports.getOrders = async (req, res) => {
     return res.json(orders);
   } catch (err) {
     console.error('getOrders:', err);
-    return res.status(500).json({ message: 'Erreur serveur', detail: err.message });
+    return res.status(500).json({ message: 'Erreur serveur' });
   }
 };
 
@@ -69,6 +69,9 @@ exports.updateOrderStatus = async (req, res) => {
   try {
     const [rows] = await pool.execute('SELECT id, status FROM commandes WHERE id = ?', [id]);
     if (!rows.length) return res.status(404).json({ message: 'Commande introuvable' });
+    if (['CLOTUREE', 'ANNULEE'].includes(rows[0].status)) {
+      return res.status(409).json({ message: 'Commande déjà terminée ou annulée' });
+    }
 
     await pool.execute('UPDATE commandes SET status = ?, updated_at = NOW() WHERE id = ?', [status, id]);
 
@@ -85,7 +88,7 @@ exports.updateOrderStatus = async (req, res) => {
     return res.json({ message: `Commande passee a ${status}`, orderId: id, status });
   } catch (err) {
     console.error('updateOrderStatus:', err);
-    return res.status(500).json({ message: 'Erreur serveur', detail: err.message });
+    return res.status(500).json({ message: 'Erreur serveur' });
   }
 };
 
@@ -102,6 +105,12 @@ exports.getOrderById = async (req, res) => {
     );
     if (!rows.length) return res.status(404).json({ message: 'Commande introuvable' });
     const order = rows[0];
+
+    const role = String(req.user.role || '').toLowerCase();
+    const isStaff = ['serveur', 'cuisinier', 'admin'].includes(role);
+    if (!isStaff && order.user_id !== req.user.id) {
+      return res.status(404).json({ message: 'Commande introuvable' });
+    }
 
     const [items] = await pool.query(
       `SELECT oi.*, p.name AS plat_nom, p.prep_time_minutes
@@ -178,9 +187,9 @@ exports.createOrder = async (req, res) => {
 
     // 5. Insertion de la commande et de ses lignes
     const [result] = await conn.execute(
-      `INSERT INTO commandes (      [req.user.id, resolvedTableId, cleanNotes, total, total])
+      `INSERT INTO commandes (user_id, table_id, notes, subtotal, total_amount, order_number, status, payment_status, opened_at)
        VALUES (?, ?, ?, ?, ?, 'TEMP', 'RECUE', 'EN_ATTENTE', NOW())`,
-      [req.user.id, tableId, cleanNotes, total, total]
+      [req.user.id, resolvedTableId, cleanNotes, total, total]
     );
     commandeId = result.insertId;
 
