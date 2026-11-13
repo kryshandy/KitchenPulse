@@ -2,6 +2,8 @@ require('dotenv').config();
 
 const express    = require('express');
 const cors       = require('cors');
+const helmet     = require('helmet');
+const rateLimit  = require('express-rate-limit');
 const http       = require('http');
 const path       = require('path');
 const { Server } = require('socket.io');
@@ -29,17 +31,29 @@ const { initSocket } = require('./socket/socketHandlers');
 const app    = express();
 const server = http.createServer(app);
 
+// ── CORS : localhost, réseaux privés et origines listées dans CORS_ORIGINS ──
+const PRIVATE_ORIGIN = /^https?:\/\/(localhost|127\.0\.0\.1|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)(:\d+)?$/;
+const extraOrigins   = (process.env.CORS_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean);
+const corsOrigin = (origin, cb) =>
+  cb(null, !origin || PRIVATE_ORIGIN.test(origin) || extraOrigins.includes(origin));
+
 // ── Socket.io ──────────────────────────────────────────────────
 const io = new Server(server, {
-  cors: {
-    origin:  '*',
-    methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE'],
-  },
+  cors: { origin: corsOrigin, methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE'] },
 });
 
 // ── Middlewares globaux ────────────────────────────────────────
-app.use(cors({ origin: '*' }));
-app.use(express.json());
+app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
+app.use(cors({ origin: corsOrigin }));
+app.use(express.json({ limit: '100kb' }));
+
+// Anti brute-force sur la connexion et l'inscription
+const authLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, limit: 30, standardHeaders: true, legacyHeaders: false,
+  message: { message: 'Trop de tentatives, réessayez dans quelques minutes.' },
+});
+app.use('/api/auth/login',    authLimiter);
+app.use('/api/auth/register', authLimiter);
 app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 app.use((req, _res, next) => { req.io = io; next(); });
 
@@ -71,7 +85,7 @@ const PORT = process.env.PORT || 3001;
 // ✅ FIX RÉSEAU : écoute sur toutes les interfaces (0.0.0.0)
 // Toutes les machines du réseau peuvent maintenant atteindre le backend
 server.listen(PORT, '0.0.0.0', () => {
-  const ip = process.env.SERVER_IP || '10.170.16.245';
+  const ip = process.env.SERVER_IP || 'localhost';
   console.log(`\nKitchenPulse backend → http://localhost:${PORT}`);
   console.log(`KitchenPulse réseau  → http://${ip}:${PORT}`);
   console.log('Routes actives : auth, dishes, orders, tables, users, stats, reviews, notifications, payments\n');
