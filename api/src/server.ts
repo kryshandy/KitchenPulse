@@ -9,7 +9,8 @@ app.get('/health', async (_req, res) => {
   try {
     await pool.query('SELECT 1');
     res.json({ ok: true, db: 'up' });
-  } catch {
+  } catch (err) {
+    console.error('Health check DB error:', err);
     res.status(503).json({ ok: false, db: 'down' });
   }
 });
