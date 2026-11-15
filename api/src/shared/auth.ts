@@ -1,0 +1,33 @@
+import type { RequestHandler } from 'express';
+import { pool } from '../db';
+import { verifyAccessToken } from '../modules/auth/tokens';
+import { AppError } from './errors';
+
+declare global {
+  namespace Express {
+    interface Request {
+      user?: { id: string; platformRole: string };
+    }
+  }
+}
+
+// Le compte est relu en base à chaque requête : un compte désactivé est coupé immédiatement
+export const authenticate: RequestHandler = async (req, _res, next) => {
+  const [scheme, token] = (req.headers.authorization ?? '').split(' ');
+  if (scheme !== 'Bearer' || !token) {
+    throw new AppError(401, 'unauthenticated', 'Authentification requise');
+  }
+  let sub: string;
+  try {
+    sub = verifyAccessToken(token).sub;
+  } catch {
+    throw new AppError(401, 'invalid_token', 'Session invalide ou expirée');
+  }
+  const { rows } = await pool.query(
+    'SELECT id, platform_role FROM users WHERE id = $1 AND is_active AND deleted_at IS NULL',
+    [sub],
+  );
+  if (!rows[0]) throw new AppError(401, 'invalid_token', 'Session invalide ou expirée');
+  req.user = { id: rows[0].id, platformRole: rows[0].platform_role };
+  next();
+};
