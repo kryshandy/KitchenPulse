@@ -5,6 +5,7 @@ import test from 'node:test';
 import { app } from '../src/app';
 import { config } from '../src/config';
 import { pool } from '../src/db';
+import { runMigrations } from '../src/migrate';
 
 const server = app.listen(0);
 const base = () => `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -47,6 +48,7 @@ async function registerAccount(email: string): Promise<Account> {
 test.before(async () => {
   // Garde-fou : on ne vide JAMAIS une autre base que la base de test
   assert.ok(config.DATABASE_URL.includes('_test'), 'les tests doivent tourner sur la base *_test');
+  await runMigrations();
   await pool.query('TRUNCATE users, sessions, restaurants, memberships CASCADE');
   accounts.ownerA = await registerAccount('owner-a@resto.test.cm');
   accounts.ownerB = await registerAccount('owner-b@resto.test.cm');

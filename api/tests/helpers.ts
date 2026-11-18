@@ -1,0 +1,133 @@
+import './setup';
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import type { AddressInfo } from 'node:net';
+import { app } from '../src/app';
+import { config } from '../src/config';
+import { pool } from '../src/db';
+import { signAccessToken } from '../src/modules/auth/tokens';
+import { runMigrations } from '../src/migrate';
+
+export interface RequestOptions {
+  method?: string;
+  body?: unknown;
+  token?: string;
+  cookie?: string;
+}
+
+export interface TestResponse {
+  status: number;
+  body: any;
+  setCookie: string[];
+}
+
+export type RequestFn = (path: string, opts?: RequestOptions) => Promise<TestResponse>;
+
+export interface TestUser {
+  id: string;
+  email: string;
+  token: string;
+}
+
+export interface TestRestaurant {
+  id: string;
+  slug: string;
+  owner: TestUser;
+}
+
+export function startTestServer() {
+  const server = app.listen(0);
+  const base = () => `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+
+  const request: RequestFn = async (path, opts = {}) => {
+    const headers: Record<string, string> = { 'content-type': 'application/json' };
+    if (opts.token) headers.authorization = `Bearer ${opts.token}`;
+    if (opts.cookie) headers.cookie = opts.cookie;
+    const res = await fetch(base() + path, {
+      method: opts.method ?? 'GET',
+      headers,
+      body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
+    });
+    const text = await res.text();
+    return {
+      status: res.status,
+      body: text ? JSON.parse(text) : null,
+      setCookie: res.headers.getSetCookie(),
+    };
+  };
+
+  const close = async () => {
+    server.close();
+    await pool.end();
+  };
+
+  return { request, close };
+}
+
+export async function prepareTestDatabase(): Promise<void> {
+  // Garde-fou : on ne vide JAMAIS une autre base que la base de test.
+  assert.ok(config.DATABASE_URL.includes('_test'), 'les tests doivent tourner sur la base *_test');
+  await runMigrations();
+  await pool.query('TRUNCATE users, sessions, restaurants, memberships, invitations CASCADE');
+}
+
+let emailCounter = 0;
+export const uniqueEmail = (prefix: string) =>
+  `${prefix}-${process.pid}-${++emailCounter}-${randomUUID().slice(0, 8)}@test.cm`;
+
+export async function issueToken(userId: string): Promise<string> {
+  const { rows } = await pool.query<{ platform_role: string }>(
+    'SELECT platform_role FROM users WHERE id = $1',
+    [userId],
+  );
+  assert.ok(rows[0], 'utilisateur introuvable');
+  return signAccessToken(userId, rows[0].platform_role);
+}
+
+export async function promoteToPlatformAdmin(userId: string): Promise<string> {
+  await pool.query('UPDATE users SET platform_role = $1 WHERE id = $2', ['platform_admin', userId]);
+  return issueToken(userId);
+}
+
+export async function createUser(
+  request: RequestFn,
+  email = uniqueEmail('user'),
+  options: { firstName?: string; lastName?: string; platformAdmin?: boolean } = {},
+): Promise<TestUser> {
+  const response = await request('/api/v1/auth/register', {
+    method: 'POST',
+    body: {
+      firstName: options.firstName ?? 'Test',
+      lastName: options.lastName ?? 'KitchenPulse',
+      email,
+      password: 'MotDePasse2026',
+    },
+  });
+  assert.equal(response.status, 201, JSON.stringify(response.body));
+  const { rows } = await pool.query<{ id: string }>('SELECT id FROM users WHERE email = $1', [email]);
+  const token = options.platformAdmin ? await promoteToPlatformAdmin(rows[0].id) : await issueToken(rows[0].id);
+  return { id: rows[0].id, email, token };
+}
+
+export async function createRestaurantWithOwner(
+  request: RequestFn,
+  owner: TestUser,
+  slug: string,
+  status: 'draft' | 'active' | 'suspended' | 'closed' = 'draft',
+): Promise<TestRestaurant> {
+  const response = await request('/api/v1/restaurants', {
+    method: 'POST',
+    token: owner.token,
+    body: { name: `Restaurant ${slug}`, slug },
+  });
+  assert.equal(response.status, 201, JSON.stringify(response.body));
+  const restaurant: TestRestaurant = {
+    id: response.body.restaurant.id,
+    slug: response.body.restaurant.slug,
+    owner,
+  };
+  if (status !== 'draft') {
+    await pool.query('UPDATE restaurants SET status = $1 WHERE id = $2', [status, restaurant.id]);
+  }
+  return restaurant;
+}
