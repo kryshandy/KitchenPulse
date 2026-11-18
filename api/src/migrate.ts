@@ -2,7 +2,8 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pool } from './db';
 
-async function main() {
+// Les tests appellent cette fonction : elle ne ferme jamais le pool.
+export async function runMigrations(): Promise<void> {
   await pool.query(`CREATE TABLE IF NOT EXISTS schema_migrations (
     name       text PRIMARY KEY,
     applied_at timestamptz NOT NULL DEFAULT now()
@@ -26,13 +27,22 @@ async function main() {
     } catch (err) {
       await client.query('ROLLBACK');
       console.error('✘ échec :', file, err);
-      process.exitCode = 1;
-      break;
+      throw err;
     } finally {
       client.release();
     }
   }
-  await pool.end();
 }
 
-main();
+// En ligne de commande, on garde le comportement historique : fermeture du pool et code d'erreur.
+async function main() {
+  try {
+    await runMigrations();
+  } catch {
+    process.exitCode = 1;
+  } finally {
+    await pool.end();
+  }
+}
+
+if (require.main === module) void main();
