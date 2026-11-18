@@ -17,6 +17,7 @@ Toujours : terminer par `npm run typecheck` et `npm test` au vert, sans test sup
 - `GET /api/v1/r/:slug/members`, `PATCH /api/v1/r/:slug/members/:userId` (un gérant ne peut pas
   modifier un propriétaire ; il reste toujours au moins un propriétaire).
 - Tests : retrait d'un membre effectif immédiatement, invitation expirée ou déjà utilisée refusée.
+- **T2 terminée** : cloisonnement, registre des routes tenant, invitations et gestion des membres.
 
 ## T3 — Tests d'isolation entre restaurants
 - Fixtures : deux restaurants A et B, chacun avec un propriétaire, un cuisinier et un client.

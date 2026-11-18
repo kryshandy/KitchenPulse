@@ -24,7 +24,12 @@ Documents de référence : `KitchenPulse_Audit_et_Plan_de_Refonte` et `Addendum1
 - **Un compte global** (`users`) + une **adhésion par restaurant** (`memberships`, rôle local :
   owner, manager, waiter, cook, customer). Le rôle n'est JAMAIS dans le jeton : il est lu en base à chaque requête.
 - **Toutes les routes d'un restaurant** : `/api/v1/r/:slug/...`, avec les middlewares `authenticate`,
-  `resolveTenant` (restaurant actif trouvé par son slug) puis `requireRole(...)`.
+  `resolveTenant` (charge le restaurant par son slug, sans filtrer sur le statut) puis `requireRole(...)`.
+Visibilité selon le statut : `active` → accessible selon le rôle ; `draft` et `pending_review` → uniquement
+les membres (le propriétaire et le gérant configurent avant l'activation) ; `suspended` et `closed` → 404 pour
+tous sauf le `platform_admin` ; slug inconnu ou supprimé → 404 ; non-membre d'un restaurant non actif → 404
+(on ne révèle pas son existence) ; non-membre d'un restaurant actif sur une route du personnel → 403.
+`requireRole(...)`.
 - Toute table propre à un restaurant porte `restaurant_id` ; les références entre tables utilisent des
   **clés étrangères composites** `(restaurant_id, id)`. Toute requête métier passe par `withTenant(restaurantId, fn)`
   (transaction + `set_config('app.restaurant_id', ...)`), prévu pour la sécurité par ligne (RLS).
@@ -67,3 +72,5 @@ Fait : squelette (`api/`), migrations 001 (identité, restaurants, adhésions, s
 carte, commandes, paiements), 003 (sessions), module `auth` (inscription, connexion, jeton d'accès 15 min,
 jeton de rafraîchissement rotatif en cookie httpOnly, déconnexion) avec 7 tests.
 À faire : voir `docs/TASKS.md`.
+T1 terminée (restaurants, adhésions, fiche publique, statut par l’admin plateforme).
+T2 terminée (cloisonnement par restaurant, invitations, gestion des membres, registre des routes tenant).
