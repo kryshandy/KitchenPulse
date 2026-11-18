@@ -1,0 +1,69 @@
+# KitchenPulse — consignes pour l'agent de code
+
+## Le projet
+Application de gestion de restaurant (commande, cuisine, service, caisse), **multi-restaurants** et
+**« local d'abord »** : le restaurant doit fonctionner sans internet, grâce à un serveur local qui
+se synchronise plus tard avec un serveur central. Le même code tourne aux deux endroits.
+Documents de référence : `KitchenPulse_Audit_et_Plan_de_Refonte` et `Addendum1_Architecture_Local_Dabord`.
+
+## Dossiers
+- `api/` : **le nouveau backend (TypeScript)**. C'est là qu'on travaille.
+- `backend/` et `frontend/` : ancienne version (Node/MySQL/React). **Ne pas modifier** sauf demande explicite.
+  Le frontend sera adapté plus tard au nouveau backend.
+
+## Environnement
+- Windows, PowerShell, VS Code. Node récent, TypeScript, Express 5, zod 4, pg (SQL explicite, pas d'ORM).
+- PostgreSQL dans Docker : conteneur `kp-postgres`, port **5433** sur la machine. API sur le port **3002**.
+- Base de développement `kitchenpulse`, base de test `kitchenpulse_test` (les tests ne tournent QUE dessus).
+- Commandes (dans `api/`) : `npm run dev`, `npm run typecheck`, `npm test`, `npm run migrate`.
+  Migrer la base de test : `$env:NODE_ENV="test"; npm run migrate; Remove-Item Env:NODE_ENV`.
+- Les versions de TypeScript, zod, Express sont très récentes : en cas de doute sur une API,
+  lire les types dans `node_modules` plutôt que de deviner.
+
+## Architecture (décisions déjà prises, ne pas les remettre en cause)
+- **Un compte global** (`users`) + une **adhésion par restaurant** (`memberships`, rôle local :
+  owner, manager, waiter, cook, customer). Le rôle n'est JAMAIS dans le jeton : il est lu en base à chaque requête.
+- **Toutes les routes d'un restaurant** : `/api/v1/r/:slug/...`, avec les middlewares `authenticate`,
+  `resolveTenant` (restaurant actif trouvé par son slug) puis `requireRole(...)`.
+- Toute table propre à un restaurant porte `restaurant_id` ; les références entre tables utilisent des
+  **clés étrangères composites** `(restaurant_id, id)`. Toute requête métier passe par `withTenant(restaurantId, fn)`
+  (transaction + `set_config('app.restaurant_id', ...)`), prévu pour la sécurité par ligne (RLS).
+- Argent : **entiers en XAF** (pas de décimaux), colonnes `*_xaf`. Identifiants : UUID. Dates : `timestamptz` (UTC).
+- Le total d'une commande est calculé **une seule fois côté serveur** à partir des prix en base,
+  prix figés sur chaque ligne. Pas de triggers pour la logique métier (c'est ce qui avait causé un bug de total triplé).
+- Machine à états des commandes : received → preparing → ready → served → closed, et cancelled depuis
+  received ou preparing. Chaque transition vérifie le rôle autorisé. Une commande terminée ne change plus.
+- Paiement : créé `pending` avec le montant lu en base (jamais celui du client) ; confirmé par le personnel ;
+  idempotent (clé d'idempotence) ; jamais « réussi » sans confirmation.
+- Mode de service par commande : `dine_in` (table obligatoire, via le jeton du QR code), `takeaway`, `delivery`.
+  On peut **commander sans compte** (nom + jeton de suivi imprévisible `track_token`).
+- Temps réel (Socket.io) : salles préfixées `r:{restaurantId}:kitchen|floor`, `o:{orderId}`, `u:{userId}`.
+  Les événements ne portent presque aucune donnée : la base est la source de vérité.
+- Synchronisation future : les tables ont `version`, `updated_at`, `deleted_at` (suppression douce) et il existe
+  `sync_outbox`. Ne pas supprimer ces colonnes.
+
+## Règles de sécurité (non négociables)
+- Ne JAMAIS lire, afficher ni écrire dans un fichier `.env`. Aucun secret dans le code ni dans les journaux.
+- Toute entrée est validée par un schéma zod. Requêtes SQL toujours paramétrées (`$1`, `$2`), jamais de concaténation.
+- Chaque nouvelle route déclare explicitement son niveau d'accès. Les erreurs 500 ne renvoient aucun détail interne.
+- Chaque nouvelle route liée à un restaurant reçoit un **test d'isolation** : un utilisateur du restaurant A
+  ne peut ni lire ni modifier les données du restaurant B (réponse 403 ou 404).
+- Ne jamais afficher d'informations différentes selon qu'un compte existe ou non (connexion, inscription).
+
+## Façon de travailler
+- Une tâche à la fois, tirée de `docs/TASKS.md`. Lire ce fichier au début de chaque session.
+- Les migrations SQL sont **append-only** : ne jamais modifier une migration déjà appliquée, créer `00N+1_xxx.sql`.
+- Avant de dire qu'une tâche est terminée : `npm run typecheck` ET `npm test` doivent passer. Ne jamais
+  supprimer, désactiver ou affaiblir un test pour le faire passer ; si un test paraît faux, le signaler.
+- Ne pas ajouter de dépendance sans demander (et préférer des versions publiées il y a plus de 14 jours).
+- Ne pas modifier `backend/`, `frontend/`, `docker-compose.yml`, `.gitignore` ni `opencode.json` sans demande explicite.
+- Petits commits, message au format `type(scope): description` (feat, fix, test, chore). Pas de `git push`.
+- Code et identifiants en anglais ; messages renvoyés à l'utilisateur en français ; commentaires en français.
+- Structure d'un module : `api/src/modules/<nom>/<nom>.routes.ts`, `.service.ts`, `.schemas.ts` ;
+  les routes appellent les services, les services contiennent les règles et le SQL.
+
+## État actuel
+Fait : squelette (`api/`), migrations 001 (identité, restaurants, adhésions, sync_outbox), 002 (tables,
+carte, commandes, paiements), 003 (sessions), module `auth` (inscription, connexion, jeton d'accès 15 min,
+jeton de rafraîchissement rotatif en cookie httpOnly, déconnexion) avec 7 tests.
+À faire : voir `docs/TASKS.md`.

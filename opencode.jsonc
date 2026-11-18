@@ -1,0 +1,58 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+
+  // Charge automatiquement la feuille de route à chaque session
+  "instructions": ["docs/TASKS.md"],
+
+  // Règles lues dans l'ordre : la DERNIÈRE qui correspond l'emporte
+  "permissions": [
+    // --- Lecture : tout, sauf les secrets et les sauvegardes ---
+    { "action": "read", "resource": "*", "effect": "allow" },
+    { "action": "read", "resource": "*.env", "effect": "deny" },
+    { "action": "read", "resource": "*.env.*", "effect": "deny" },
+    { "action": "read", "resource": "*.env.example", "effect": "allow" },
+    { "action": "read", "resource": "*.backup", "effect": "deny" },
+    { "action": "read", "resource": "*kp_backup*", "effect": "deny" },
+    { "action": "read", "resource": "*backend/database/*", "effect": "ask" },
+
+    // --- Hors du dossier du projet : toujours demander ---
+    { "action": "external_directory", "resource": "*", "effect": "ask" },
+
+    // --- Modifications : api/ et docs/ librement, le reste sur demande, jamais les .env ---
+    { "action": "edit", "resource": "*", "effect": "ask" },
+    { "action": "edit", "resource": "api/*", "effect": "allow" },
+    { "action": "edit", "resource": "docs/*", "effect": "allow" },
+    { "action": "edit", "resource": "AGENTS.md", "effect": "allow" },
+    { "action": "edit", "resource": "*.env", "effect": "deny" },
+    { "action": "edit", "resource": "*.env.*", "effect": "deny" },
+    { "action": "edit", "resource": "*.env.example", "effect": "ask" },
+
+    // --- Commandes : demander par défaut, autoriser seulement l'inoffensif ---
+    { "action": "shell", "resource": "*", "effect": "ask" },
+    { "action": "shell", "resource": "git status *", "effect": "allow" },
+    { "action": "shell", "resource": "git diff *", "effect": "allow" },
+    { "action": "shell", "resource": "git log *", "effect": "allow" },
+    { "action": "shell", "resource": "git branch *", "effect": "allow" },
+    { "action": "shell", "resource": "npm run typecheck *", "effect": "allow" },
+    { "action": "shell", "resource": "npm test *", "effect": "allow" },
+
+    // --- Interdictions absolues ---
+    { "action": "shell", "resource": "git push *", "effect": "deny" },
+    { "action": "shell", "resource": "git reset --hard *", "effect": "deny" },
+    { "action": "shell", "resource": "git clean *", "effect": "deny" },
+    { "action": "shell", "resource": "rm *", "effect": "deny" },
+    { "action": "shell", "resource": "del *", "effect": "deny" },
+    { "action": "shell", "resource": "rmdir *", "effect": "deny" },
+    { "action": "shell", "resource": "Remove-Item *", "effect": "deny" },
+    { "action": "shell", "resource": "docker compose down *", "effect": "deny" },
+    { "action": "shell", "resource": "docker volume *", "effect": "deny" },
+    { "action": "shell", "resource": "docker rm *", "effect": "deny" },
+    // Aucune commande ne doit toucher un .env ni les sauvegardes (type, cat, Get-Content...)
+    { "action": "shell", "resource": "*.env*", "effect": "deny" },
+    { "action": "shell", "resource": "*kp_backup*", "effect": "deny" },
+
+    // --- Internet : demander ---
+    { "action": "webfetch", "resource": "*", "effect": "ask" },
+    { "action": "websearch", "resource": "*", "effect": "ask" }
+  ]
+}
