@@ -4,7 +4,7 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "tsx --test tests/auth.test.ts",
+    "test": "tsx --test --test-concurrency=1 tests/auth.test.ts tests/restaurants.test.ts",
     "dev": "tsx watch src/server.ts",
     "typecheck": "tsc --noEmit",
     "migrate": "tsx src/migrate.ts"

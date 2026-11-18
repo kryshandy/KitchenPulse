@@ -31,3 +31,11 @@ export const authenticate: RequestHandler = async (req, _res, next) => {
   req.user = { id: rows[0].id, platformRole: rows[0].platform_role };
   next();
 };
+
+// Accès réservé à l'administration plateforme (rôle relu en base par authenticate)
+export const requirePlatformAdmin: RequestHandler = (req, _res, next) => {
+  if (req.user?.platformRole !== 'platform_admin') {
+    throw new AppError(403, 'forbidden', 'Accès réservé à l’administration plateforme');
+  }
+  next();
+};
