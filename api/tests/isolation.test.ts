@@ -50,6 +50,10 @@ let platformAdmin: TestUser;
 
 const routeKey = (route: TenantRouteDefinition) => `${route.method} ${route.path}`;
 
+// Numéros de table frais à chaque exemple POST /tables (l'unicité par restaurant est vérifiée en base).
+let tableNumberCounter = 6000;
+const nextTableNumber = () => ++tableNumberCounter;
+
 async function buildExample(route: TenantRouteDefinition, slug: string, targetUserId: string) {
   const base = `/api/v1/r/${slug}`;
   const fixture = slug === a.slug ? a : slug === b.slug ? b : undefined;
@@ -65,6 +69,15 @@ async function buildExample(route: TenantRouteDefinition, slug: string, targetUs
     });
     assert.equal(created.status, 201, JSON.stringify(created.body));
     return created.body.category.id;
+  };
+  const createTable = async (): Promise<any> => {
+    const created = await request(`${base}/tables`, {
+      method: 'POST',
+      token: fixture.users.owner.token,
+      body: { number: nextTableNumber(), capacity: 4 },
+    });
+    assert.equal(created.status, 201, JSON.stringify(created.body));
+    return created.body.table;
   };
   const createDish = async (): Promise<string> => {
     const categoryId = await createCategory();
@@ -120,6 +133,26 @@ async function buildExample(route: TenantRouteDefinition, slug: string, targetUs
     }
     case 'GET /menu':
       return { path: `${base}/menu`, body: undefined, success: 200 };
+    case 'GET /tables':
+      return { path: `${base}/tables`, body: undefined, success: 200 };
+    case 'POST /tables':
+      return { path: `${base}/tables`, body: { number: nextTableNumber(), capacity: 4 }, success: 201 };
+    case 'PATCH /tables/:id': {
+      const table = await createTable();
+      return { path: `${base}/tables/${table.id}`, body: { capacity: 6 }, success: 200 };
+    }
+    case 'DELETE /tables/:id': {
+      const table = await createTable();
+      return { path: `${base}/tables/${table.id}`, body: undefined, success: 200 };
+    }
+    case 'POST /tables/:id/regenerate-token': {
+      const table = await createTable();
+      return { path: `${base}/tables/${table.id}/regenerate-token`, body: undefined, success: 200 };
+    }
+    case 'GET /tables/by-token/:token': {
+      const table = await createTable();
+      return { path: `${base}/tables/by-token/${table.qrToken}`, body: undefined, success: 200 };
+    }
     default:
       assert.fail(`route du registre sans exemple dans la matrice : ${routeKey(route)}`);
   }
@@ -319,9 +352,9 @@ test('matrice (a) : sur son restaurant, succès si et seulement si le rôle est 
   }
 });
 
-// Liste explicite des routes publiques du registre : le menu public T4 (GET /menu).
+// Liste explicite des routes publiques du registre : le menu public T4 et la résolution QR T5.
 // La fiche publique GET /api/v1/r/:slug reste hors registre, testée séparément ci-dessous.
-const PUBLIC_ROUTE_KEYS = new Set<string>(['GET /menu']);
+const PUBLIC_ROUTE_KEYS = new Set<string>(['GET /menu', 'GET /tables/by-token/:token']);
 
 test('matrice (c) : sans jeton, 401 sauf routes publiques explicites', async t => {
   const registryPublicKeys = tenantRoutes
