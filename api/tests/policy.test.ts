@@ -1,0 +1,63 @@
+import './setup';
+import assert from 'node:assert/strict';
+import test from 'node:test';
+// L'import de l'application monte toutes les routes et remplit le registre tenantRoutes.
+import '../src/app';
+import { tenantRoutes, type TenantAccessRole } from '../src/shared/tenant';
+
+// Verrou de politique d'accès (T4, étape 2) — table ÉCRITE À LA MAIN, indépendante du registre.
+// Toute modification d'accès à une route exige de modifier consciemment EXPECTED_POLICY :
+// ce test compare les deux sens (route ou rôle en trop, route ou rôle manquant) et échoue sinon.
+// Ne jamais générer cette table depuis tenantRoutes.
+const EXPECTED_POLICY: Record<string, readonly TenantAccessRole[]> = {
+  'POST /api/v1/r/:slug/invitations': ['owner', 'manager'],
+  'POST /api/v1/r/:slug/join': ['authenticated'],
+  'GET /api/v1/r/:slug/members': ['owner', 'manager'],
+  'PATCH /api/v1/r/:slug/members/:userId': ['owner', 'manager'],
+};
+
+// Clé canonique d'une route du registre, en chemin complet.
+const routeKey = (method: string, path: string) => `${method} /api/v1/r/:slug${path}`;
+
+test('politique d’accès : EXPECTED_POLICY correspond exactement à tenantRoutes', () => {
+  const problems: string[] = [];
+
+  const actual = new Map<string, readonly TenantAccessRole[]>();
+  for (const route of tenantRoutes) {
+    const key = routeKey(route.method, route.path);
+    if (actual.has(key)) problems.push(`route en double dans le registre : ${key}`);
+    if (new Set(route.roles).size !== route.roles.length) {
+      problems.push(`rôle en double dans le registre pour ${key} : [${route.roles.join(', ')}]`);
+    }
+    actual.set(key, route.roles);
+  }
+
+  for (const [key, expectedRoles] of Object.entries(EXPECTED_POLICY)) {
+    const actualRoles = actual.get(key);
+    if (!actualRoles) {
+      problems.push(`route manquante dans tenantRoutes : ${key} (attendu : [${expectedRoles.join(', ')}])`);
+      continue;
+    }
+    const missing = expectedRoles.filter(role => !actualRoles.includes(role));
+    const extra = actualRoles.filter(role => !expectedRoles.includes(role));
+    if (missing.length > 0) {
+      problems.push(`${key} — rôle(s) manquant(s) dans tenantRoutes : [${missing.join(', ')}]`);
+    }
+    if (extra.length > 0) {
+      problems.push(`${key} — rôle(s) en trop dans tenantRoutes : [${extra.join(', ')}]`);
+    }
+  }
+
+  for (const key of actual.keys()) {
+    if (!(key in EXPECTED_POLICY)) {
+      problems.push(`route en trop dans tenantRoutes (absente de EXPECTED_POLICY) : ${key}`);
+    }
+  }
+
+  assert.deepEqual(
+    problems,
+    [],
+    'Écart entre EXPECTED_POLICY (écrit à la main) et tenantRoutes — modifier consciemment EXPECTED_POLICY si le changement d’accès est voulu :\n' +
+      problems.join('\n'),
+  );
+});

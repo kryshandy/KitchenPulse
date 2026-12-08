@@ -54,6 +54,7 @@ tous sauf le `platform_admin` ; slug inconnu ou supprimé → 404 ; non-membre d
 - Chaque nouvelle route liée à un restaurant reçoit un **test d'isolation** : un utilisateur du restaurant A
   ne peut ni lire ni modifier les données du restaurant B (réponse 403 ou 404).
 - Toute nouvelle route d'un restaurant doit être enregistrée dans `tenantRoutes` ; le test d'isolation doit rester vert.
+- Toute modification d'accès à une route exige de modifier consciemment `EXPECTED_POLICY` (dans `api/tests/policy.test.ts`, table écrite à la main, indépendante du registre).
 - Ne jamais afficher d'informations différentes selon qu'un compte existe ou non (connexion, inscription).
 
 ## Façon de travailler
