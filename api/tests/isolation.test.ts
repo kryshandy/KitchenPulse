@@ -1,0 +1,473 @@
+import './setup';
+import assert from 'node:assert/strict';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import test from 'node:test';
+import { pool } from '../src/db';
+import {
+  LOCAL_ROLES,
+  tenantRoutes,
+  tenantRouter,
+  type LocalRole,
+  type TenantRouteDefinition,
+} from '../src/shared/tenant';
+import {
+  addMembership,
+  createRestaurantWithOwner,
+  insertTestUser,
+  prepareTestDatabase,
+  startTestServer,
+  uniqueEmail,
+  type TestRestaurant,
+  type TestUser,
+} from './helpers';
+
+// T3 — isolation entre restaurants, générée depuis le registre tenantRoutes.
+// Deux restaurants actifs A et B (un utilisateur par rôle local chacun), un brouillon,
+// un suspendu, un platform_admin et un utilisateur sans adhésion (outsider).
+// Exceptions explicites, héritées de T1/T2 et vérifiées comme telles ci-dessous :
+// - la fiche publique GET /api/v1/r/:slug (T1) n'est pas une route tenant : elle est
+//   montée avant tenantRouter et doit rester hors registre, seule exception admise
+//   par le test de complétude ;
+// - POST /join (T2) est un accès libre-service : tout utilisateur connecté peut y
+//   adhérer comme customer, sans dépasser ce rôle (vérifié après coup).
+
+type RoleUsers = Record<LocalRole, TestUser>;
+
+interface FixtureRestaurant extends TestRestaurant {
+  users: RoleUsers;
+}
+
+const { request, close } = startTestServer();
+
+let a: FixtureRestaurant;
+let b: FixtureRestaurant;
+let draft: TestRestaurant;
+let suspended: TestRestaurant;
+let outsider: TestUser;
+let candidate: TestUser;
+let platformAdmin: TestUser;
+
+const routeKey = (route: TenantRouteDefinition) => `${route.method} ${route.path}`;
+
+function buildExample(route: TenantRouteDefinition, slug: string, targetUserId: string) {
+  const base = `/api/v1/r/${slug}`;
+  switch (routeKey(route)) {
+    case 'GET /members':
+      return { path: `${base}/members`, body: undefined, success: 200 };
+    case 'POST /invitations':
+      return { path: `${base}/invitations`, body: { role: 'waiter' }, success: 201 };
+    case 'POST /join':
+      return { path: `${base}/join`, body: undefined, success: 200 };
+    case 'PATCH /members/:userId':
+      // Cible : le serveur du restaurant visé, rôle inchangé (requête sans effet).
+      return { path: `${base}/members/${targetUserId}`, body: { role: 'waiter' }, success: 200 };
+    default:
+      assert.fail(`route du registre sans exemple dans la matrice : ${routeKey(route)}`);
+  }
+}
+
+// Le rôle figure-t-il dans la liste de la route ? 'authenticated' couvre tout compte connecté.
+function isAllowed(route: TenantRouteDefinition, role: LocalRole): boolean {
+  return route.roles.includes('authenticated') || route.roles.includes(role);
+}
+
+async function makeRoleUsers(label: 'A' | 'B'): Promise<RoleUsers> {
+  const users = {} as RoleUsers;
+  for (const role of LOCAL_ROLES) {
+    users[role] = await insertTestUser(uniqueEmail(`t3-${label}-${role}`), {
+      firstName: `Iso${label}${role}`,
+      lastName: `Fixture${label}`,
+    });
+  }
+  return users;
+}
+
+test.before(async () => {
+  await prepareTestDatabase();
+
+  const aUsers = await makeRoleUsers('A');
+  const bUsers = await makeRoleUsers('B');
+  outsider = await insertTestUser(uniqueEmail('t3-outsider'), { firstName: 'IsoOutsider' });
+  candidate = await insertTestUser(uniqueEmail('t3-candidate'), { firstName: 'IsoCandidate' });
+  platformAdmin = await insertTestUser(uniqueEmail('t3-platform-admin'), {
+    firstName: 'IsoPlatformAdmin',
+    platformAdmin: true,
+  });
+
+  const createdA = await createRestaurantWithOwner(request, aUsers.owner, 'iso-active-a', 'active');
+  a = { ...createdA, users: aUsers };
+  const createdB = await createRestaurantWithOwner(request, bUsers.owner, 'iso-active-b', 'active');
+  b = { ...createdB, users: bUsers };
+
+  for (const restaurant of [a, b]) {
+    for (const role of LOCAL_ROLES) {
+      if (role !== 'owner') await addMembership(restaurant.id, restaurant.users[role].id, role);
+    }
+  }
+
+  draft = await createRestaurantWithOwner(request, aUsers.owner, 'iso-draft-a', 'draft');
+  await addMembership(draft.id, aUsers.manager.id, 'manager');
+  await addMembership(draft.id, aUsers.waiter.id, 'waiter');
+
+  suspended = await createRestaurantWithOwner(request, aUsers.owner, 'iso-suspended-a', 'suspended');
+  await addMembership(suspended.id, aUsers.manager.id, 'manager');
+  await addMembership(suspended.id, aUsers.waiter.id, 'waiter');
+});
+
+test.after(close);
+
+// ---------------------------------------------------------------------------
+// Complétude : aucune route sous /api/v1/r/:slug hors du registre tenantRoutes.
+// Express 5 ne publie pas les chemins de montage (compilés dans des fermetures),
+// donc double preuve : pile runtime de tenantRouter + scan des fichiers de routes.
+// ---------------------------------------------------------------------------
+
+const PUBLIC_DIRECT_ROUTE = 'GET /api/v1/r/:slug';
+
+function findSrcDir(): string {
+  const candidates = [join(process.cwd(), 'src'), join(process.cwd(), 'api', 'src')];
+  const found = candidates.find(candidate => existsSync(candidate));
+  assert.ok(found, 'dossier src/ introuvable depuis le répertoire courant');
+  return found;
+}
+
+function listRouteFiles(dir: string): string[] {
+  const files: string[] = [];
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = join(dir, entry.name);
+    if (entry.isDirectory()) files.push(...listRouteFiles(full));
+    else if (entry.isFile() && entry.name.endsWith('.routes.ts')) files.push(full);
+  }
+  return files.sort();
+}
+
+// Retire les commentaires de fin de ligne (aucune chaîne des fichiers scannés ne contient '//').
+function stripLineComments(content: string): string {
+  return content
+    .split('\n')
+    .map(line => line.replace(/\/\/.*$/, ''))
+    .join('\n');
+}
+
+function joinMount(mount: string, path: string): string {
+  const cleanMount = mount.endsWith('/') ? mount.slice(0, -1) : mount;
+  return path === '/' ? cleanMount : cleanMount + path;
+}
+
+function isTenantArea(fullPath: string): boolean {
+  return fullPath === '/api/v1/r/:slug' || fullPath.startsWith('/api/v1/r/:slug/');
+}
+
+test('complétude : les routes montées sur tenantRouter correspondent exactement au registre', () => {
+  interface RouteLayer {
+    route?: { path: string; methods?: Record<string, boolean> };
+  }
+  const stack = (tenantRouter as unknown as { stack: RouteLayer[] }).stack;
+  const runtimeKeys = stack
+    .filter(layer => layer.route)
+    .flatMap(layer =>
+      Object.keys(layer.route!.methods ?? {})
+        .filter(method => method !== 'head')
+        .map(method => `${method.toUpperCase()} ${layer.route!.path}`),
+    )
+    .sort();
+  const registryKeys = tenantRoutes.map(routeKey).sort();
+
+  assert.equal(new Set(registryKeys).size, registryKeys.length, 'route en double dans le registre');
+  assert.deepEqual(runtimeKeys, registryKeys);
+});
+
+test('complétude : aucun fichier de routes ne contourne defineTenantRoute sous /api/v1/r/:slug', () => {
+  const srcDir = findSrcDir();
+  const appContent = stripLineComments(readFileSync(join(srcDir, 'app.ts'), 'utf8'));
+
+  // Montages déclarés dans app.ts : seuls publicRestaurantsRouter (fiche T1) et
+  // tenantRouter peuvent vivre sous /api/v1/r...
+  const mounts = new Map<string, string>();
+  for (const match of appContent.matchAll(/\bapp\.use\(\s*['"`]([^'"`]+)['"`]\s*,\s*([A-Za-z_$][\w$]*)\s*\)/g)) {
+    mounts.set(match[2], match[1]);
+  }
+  const tenantMounts = [...mounts.entries()]
+    .filter(([, mount]) => mount === '/api/v1/r' || mount.startsWith('/api/v1/r/'))
+    .map(([router, mount]) => `${mount} -> ${router}`)
+    .sort();
+  assert.deepEqual(tenantMounts, ['/api/v1/r -> publicRestaurantsRouter', '/api/v1/r/:slug -> tenantRouter']);
+
+  const routeFiles = listRouteFiles(srcDir);
+  const undeclared: string[] = [];
+  const declared = new Set<string>();
+
+  for (const file of routeFiles) {
+    const content = stripLineComments(readFileSync(file, 'utf8'));
+    const fileName = file.slice(srcDir.length + 1).replaceAll('\\', '/');
+
+    for (const match of content.matchAll(
+      /\bdefineTenantRoute\(\s*['"`](get|post|patch|put|delete)['"`]\s*,\s*['"`]([^'"`]+)['"`]/g,
+    )) {
+      declared.add(`${match[1].toUpperCase()} ${match[2]}`);
+    }
+
+    const directCall =
+      /\b((?:[A-Za-z_$][\w$]*Router)|router)\.(get|post|patch|put|delete|all|use|route)\s*\(\s*['"`]([^'"`]+)['"`]/g;
+    for (const match of content.matchAll(directCall)) {
+      const [, routerVar, method, path] = match;
+      const mount = mounts.get(routerVar);
+      if (!mount) {
+        undeclared.push(`${fileName} : routeur ${routerVar} non monté dans app.ts (${method} '${path}')`);
+        continue;
+      }
+      const fullPath = joinMount(mount, path);
+      if (isTenantArea(fullPath) && `${method.toUpperCase()} ${fullPath}` !== PUBLIC_DIRECT_ROUTE) {
+        undeclared.push(`${fileName} : ${method.toUpperCase()} ${fullPath} hors defineTenantRoute`);
+      }
+    }
+  }
+
+  // Routes déclarées directement sur l'app sous la zone tenant.
+  for (const match of appContent.matchAll(
+    /\bapp\.(get|post|patch|put|delete|all)\s*\(\s*['"`]([^'"`]+)['"`]/g,
+  )) {
+    if (isTenantArea(match[2])) undeclared.push(`app.ts : ${match[1].toUpperCase()} ${match[2]} hors defineTenantRoute`);
+  }
+
+  assert.deepEqual(undeclared, []);
+  assert.deepEqual([...declared].sort(), tenantRoutes.map(routeKey).sort());
+});
+
+// ---------------------------------------------------------------------------
+// Matrice automatique, générée depuis tenantRoutes.
+// ---------------------------------------------------------------------------
+
+test('matrice (a) : sur son restaurant, succès si et seulement si le rôle est dans la liste', async t => {
+  for (const route of tenantRoutes) {
+    for (const role of LOCAL_ROLES) {
+      await t.test(`${routeKey(route)} — ${role}`, async () => {
+        const example = buildExample(route, a.slug, a.users.waiter.id);
+        const r = await request(example.path, {
+          method: route.method,
+          token: a.users[role].token,
+          body: example.body,
+        });
+        if (isAllowed(route, role)) {
+          assert.equal(r.status, example.success, JSON.stringify(r.body));
+        } else {
+          assert.equal(r.status, 403, JSON.stringify(r.body));
+          assert.equal(r.body?.error, 'forbidden');
+        }
+      });
+    }
+  }
+});
+
+// Liste explicite des routes publiques du registre : aucune à ce jour (la fiche
+// publique GET /api/v1/r/:slug est hors registre, testée séparément ci-dessous).
+const PUBLIC_ROUTE_KEYS = new Set<string>([]);
+
+test('matrice (c) : sans jeton, 401 sauf routes publiques explicites', async t => {
+  const registryPublicKeys = tenantRoutes
+    .filter(route => route.roles.includes('public'))
+    .map(routeKey)
+    .sort();
+  assert.deepEqual([...PUBLIC_ROUTE_KEYS].sort(), registryPublicKeys);
+
+  for (const route of tenantRoutes) {
+    await t.test(`${routeKey(route)} — anonyme`, async () => {
+      const example = buildExample(route, a.slug, a.users.waiter.id);
+      const r = await request(example.path, { method: route.method, body: example.body });
+      if (PUBLIC_ROUTE_KEYS.has(routeKey(route))) {
+        assert.equal(r.status, example.success, JSON.stringify(r.body));
+      } else {
+        assert.equal(r.status, 401, JSON.stringify(r.body));
+        assert.equal(r.body?.error, 'unauthenticated');
+      }
+    });
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Fuites de données (avant la matrice croisée : /join y ajoute des adhésions customer).
+// ---------------------------------------------------------------------------
+
+test('fuites : la liste des membres de A ne contient aucun identifiant de B', async () => {
+  const r = await request(`/api/v1/r/${a.slug}/members`, { token: a.users.owner.token });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+
+  const ids = (r.body.members as Array<{ id: string }>).map(member => member.id).sort();
+  assert.deepEqual(ids, Object.values(a.users).map(user => user.id).sort());
+
+  const serialized = JSON.stringify(r.body);
+  for (const bUser of Object.values(b.users)) assert.ok(!serialized.includes(bUser.id), 'identifiant B dans la liste A');
+  assert.ok(!serialized.includes(b.id), 'id du restaurant B dans la liste A');
+  assert.ok(!serialized.includes(b.slug), 'slug du restaurant B dans la liste A');
+  assert.ok(!serialized.includes('IsoBowner'), 'nom d’un utilisateur B dans la liste A');
+});
+
+test('fuites : la liste des membres de B ne contient aucun identifiant de A', async () => {
+  const r = await request(`/api/v1/r/${b.slug}/members`, { token: b.users.manager.token });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+
+  const ids = (r.body.members as Array<{ id: string }>).map(member => member.id).sort();
+  assert.deepEqual(ids, Object.values(b.users).map(user => user.id).sort());
+
+  const serialized = JSON.stringify(r.body);
+  for (const aUser of Object.values(a.users)) assert.ok(!serialized.includes(aUser.id), 'identifiant A dans la liste B');
+  assert.ok(!serialized.includes(a.id), 'id du restaurant A dans la liste B');
+  assert.ok(!serialized.includes(a.slug), 'slug du restaurant A dans la liste B');
+});
+
+test('fuites : un identifiant de B sous le slug de A donne 404, indiscernable d’un inconnu', async () => {
+  const patch = (token: string, userId: string) =>
+    request(`/api/v1/r/${a.slug}/members/${userId}`, {
+      method: 'PATCH',
+      token,
+      body: { isActive: false },
+    });
+
+  const bWaiter = await patch(a.users.owner.token, b.users.waiter.id);
+  assert.equal(bWaiter.status, 404, JSON.stringify(bWaiter.body));
+  assert.equal(bWaiter.body?.error, 'member_not_found');
+
+  const bOwner = await patch(a.users.manager.token, b.users.owner.id);
+  assert.equal(bOwner.status, 404, JSON.stringify(bOwner.body));
+
+  const unknown = await patch(a.users.owner.token, '00000000-0000-4000-8000-000000000000');
+  assert.equal(unknown.status, 404, JSON.stringify(unknown.body));
+  assert.deepEqual(unknown.body, bWaiter.body);
+
+  // Aucune route tenant ne prend un identifiant d'invitation : présenté comme userId
+  // sous le slug de A, il est introuvable de la même façon (l'invitation appartient à B).
+  const invitation = await request(`/api/v1/r/${b.slug}/invitations`, {
+    method: 'POST',
+    token: b.users.owner.token,
+    body: { role: 'waiter' },
+  });
+  assert.equal(invitation.status, 201, JSON.stringify(invitation.body));
+  const invitationId = await patch(a.users.owner.token, invitation.body.invitation.id);
+  assert.equal(invitationId.status, 404, JSON.stringify(invitationId.body));
+  assert.deepEqual(invitationId.body, bWaiter.body);
+  assert.ok(!JSON.stringify(invitationId.body).includes(b.slug));
+});
+
+test('invitation de B : acceptée, elle n’ouvre aucun droit sur A', async () => {
+  const invitation = await request(`/api/v1/r/${b.slug}/invitations`, {
+    method: 'POST',
+    token: b.users.owner.token,
+    body: { role: 'cook' },
+  });
+  assert.equal(invitation.status, 201, JSON.stringify(invitation.body));
+
+  const accepted = await request(`/api/v1/invitations/${invitation.body.invitation.code}/accept`, {
+    method: 'POST',
+    token: candidate.token,
+  });
+  assert.equal(accepted.status, 201, JSON.stringify(accepted.body));
+  assert.equal(accepted.body.membership.slug, b.slug);
+  assert.equal(accepted.body.membership.role, 'cook');
+
+  const onA = await request(`/api/v1/r/${a.slug}/members`, { token: candidate.token });
+  assert.equal(onA.status, 403, JSON.stringify(onA.body));
+});
+
+// ---------------------------------------------------------------------------
+// Matrice croisée.
+// ---------------------------------------------------------------------------
+
+test('matrice (b) : même requête avec le slug de l’autre restaurant, jamais de succès personnel', async t => {
+  for (const route of tenantRoutes) {
+    for (const role of LOCAL_ROLES) {
+      await t.test(`${routeKey(route)} — ${role} de A sur B`, async () => {
+        const example = buildExample(route, b.slug, b.users.waiter.id);
+        const r = await request(example.path, {
+          method: route.method,
+          token: a.users[role].token,
+          body: example.body,
+        });
+
+        if (routeKey(route) === 'POST /join') {
+          // Exception self-service T2 : adhésion customer libre sur un restaurant actif,
+          // mais aucun accès personnel derrière (vérifié juste après).
+          assert.equal(r.status, 200, JSON.stringify(r.body));
+          assert.equal(r.body.membership.role, 'customer');
+          assert.equal(r.body.membership.id, a.users[role].id);
+          const members = await request(`/api/v1/r/${b.slug}/members`, { token: a.users[role].token });
+          assert.equal(members.status, 403, JSON.stringify(members.body));
+          return;
+        }
+
+        assert.equal(r.status, 403, JSON.stringify(r.body));
+        assert.equal(r.body?.error, 'forbidden');
+      });
+    }
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Statuts, non-membre et admin plateforme.
+// ---------------------------------------------------------------------------
+
+test('visibilité : non-membre actif = 403, brouillon = 404, suspendu = 404 sauf admin', async () => {
+  const staffOnActive = await request(`/api/v1/r/${a.slug}/invitations`, {
+    method: 'POST',
+    token: outsider.token,
+    body: { role: 'waiter' },
+  });
+  assert.equal(staffOnActive.status, 403, JSON.stringify(staffOnActive.body));
+
+  const onDraft = await request(`/api/v1/r/${draft.slug}/members`, { token: outsider.token });
+  assert.equal(onDraft.status, 404, JSON.stringify(onDraft.body));
+
+  const onDraftJoin = await request(`/api/v1/r/${draft.slug}/join`, {
+    method: 'POST',
+    token: outsider.token,
+  });
+  assert.equal(onDraftJoin.status, 404, JSON.stringify(onDraftJoin.body));
+
+  // Brouillon : les membres passent resolveTenant, puis requireRole tranche.
+  const managerDraft = await request(`/api/v1/r/${draft.slug}/members`, { token: a.users.manager.token });
+  assert.equal(managerDraft.status, 200, JSON.stringify(managerDraft.body));
+  const waiterDraft = await request(`/api/v1/r/${draft.slug}/members`, { token: a.users.waiter.token });
+  assert.equal(waiterDraft.status, 404, JSON.stringify(waiterDraft.body));
+
+  // Suspendu : 404 pour les membres, 200 pour le seul admin plateforme.
+  for (const role of ['owner', 'manager', 'waiter'] as const) {
+    const r = await request(`/api/v1/r/${suspended.slug}/members`, { token: a.users[role].token });
+    assert.equal(r.status, 404, `${role}: ${JSON.stringify(r.body)}`);
+  }
+  const adminSuspended = await request(`/api/v1/r/${suspended.slug}/members`, { token: platformAdmin.token });
+  assert.equal(adminSuspended.status, 200, JSON.stringify(adminSuspended.body));
+
+  // L'admin plateforme n'a aucun passe-droit sur un restaurant actif ou brouillon.
+  const adminActive = await request(`/api/v1/r/${a.slug}/members`, { token: platformAdmin.token });
+  assert.equal(adminActive.status, 403, JSON.stringify(adminActive.body));
+  const adminDraft = await request(`/api/v1/r/${draft.slug}/members`, { token: platformAdmin.token });
+  assert.equal(adminDraft.status, 404, JSON.stringify(adminDraft.body));
+});
+
+test('join : adhésion customer libre, puis toujours aucun accès personnel', async () => {
+  const joined = await request(`/api/v1/r/${a.slug}/join`, { method: 'POST', token: candidate.token });
+  assert.equal(joined.status, 200, JSON.stringify(joined.body));
+  assert.equal(joined.body.membership.role, 'customer');
+
+  const members = await request(`/api/v1/r/${a.slug}/members`, { token: candidate.token });
+  assert.equal(members.status, 403, JSON.stringify(members.body));
+
+  await pool.query('DELETE FROM memberships WHERE restaurant_id = $1 AND user_id = $2', [a.id, candidate.id]);
+  const afterRemoval = await request(`/api/v1/r/${a.slug}/members`, { token: candidate.token });
+  assert.equal(afterRemoval.status, 403, JSON.stringify(afterRemoval.body));
+});
+
+test('fiche publique (hors registre) : actif seulement, sans jeton', async () => {
+  const active = await request(`/api/v1/r/${a.slug}`);
+  assert.equal(active.status, 200, JSON.stringify(active.body));
+  assert.equal(active.body.restaurant.id, a.id);
+
+  const draftView = await request(`/api/v1/r/${draft.slug}`);
+  assert.equal(draftView.status, 404, JSON.stringify(draftView.body));
+
+  const suspendedView = await request(`/api/v1/r/${suspended.slug}`);
+  assert.equal(suspendedView.status, 404, JSON.stringify(suspendedView.body));
+
+  const memberDraftView = await request(`/api/v1/r/${draft.slug}`, { token: a.users.owner.token });
+  assert.equal(memberDraftView.status, 404, JSON.stringify(memberDraftView.body));
+});

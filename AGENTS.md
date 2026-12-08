@@ -53,6 +53,7 @@ tous sauf le `platform_admin` ; slug inconnu ou supprimé → 404 ; non-membre d
 - Chaque nouvelle route déclare explicitement son niveau d'accès. Les erreurs 500 ne renvoient aucun détail interne.
 - Chaque nouvelle route liée à un restaurant reçoit un **test d'isolation** : un utilisateur du restaurant A
   ne peut ni lire ni modifier les données du restaurant B (réponse 403 ou 404).
+- Toute nouvelle route d'un restaurant doit être enregistrée dans `tenantRoutes` ; le test d'isolation doit rester vert.
 - Ne jamais afficher d'informations différentes selon qu'un compte existe ou non (connexion, inscription).
 
 ## Façon de travailler
@@ -62,7 +63,7 @@ tous sauf le `platform_admin` ; slug inconnu ou supprimé → 404 ; non-membre d
   supprimer, désactiver ou affaiblir un test pour le faire passer ; si un test paraît faux, le signaler.
 - Ne pas ajouter de dépendance sans demander (et préférer des versions publiées il y a plus de 14 jours).
 - Ne pas modifier `backend/`, `frontend/`, `docker-compose.yml`, `.gitignore` ni `opencode.json` sans demande explicite.
-- Petits commits, message au format `type(scope): description` (feat, fix, test, chore). Pas de `git push`.
+- Petits commits, message au format `type(scope): description` (feat, fix, test, chore). Le push est autorisé uniquement vers les branches `feat/*`.
 - Code et identifiants en anglais ; messages renvoyés à l'utilisateur en français ; commentaires en français.
 - Structure d'un module : `api/src/modules/<nom>/<nom>.routes.ts`, `.service.ts`, `.schemas.ts` ;
   les routes appellent les services, les services contiennent les règles et le SQL.
@@ -74,3 +75,4 @@ jeton de rafraîchissement rotatif en cookie httpOnly, déconnexion) avec 7 test
 À faire : voir `docs/TASKS.md`.
 T1 terminée (restaurants, adhésions, fiche publique, statut par l’admin plateforme).
 T2 terminée (cloisonnement par restaurant, invitations, gestion des membres, registre des routes tenant).
+T3 terminée (matrice d’isolation automatique depuis `tenantRoutes`, complétude du registre, fuites de données entre restaurants).

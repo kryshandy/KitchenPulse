@@ -2,11 +2,13 @@ import './setup';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
+import { hashSync } from 'bcryptjs';
 import { app } from '../src/app';
 import { config } from '../src/config';
 import { pool } from '../src/db';
 import { signAccessToken } from '../src/modules/auth/tokens';
 import { runMigrations } from '../src/migrate';
+import type { LocalRole } from '../src/shared/tenant';
 
 export interface RequestOptions {
   method?: string;
@@ -107,6 +109,38 @@ export async function createUser(
   const { rows } = await pool.query<{ id: string }>('SELECT id FROM users WHERE email = $1', [email]);
   const token = options.platformAdmin ? await promoteToPlatformAdmin(rows[0].id) : await issueToken(rows[0].id);
   return { id: rows[0].id, email, token };
+}
+
+// Comptes de fixture : insertion directe en base (le mot de passe n'est jamais vérifié,
+// les jetons sont émis par issueToken). Évite le hachage bcrypt au coût 12 de l'inscription
+// pour les suites qui créent de nombreux utilisateurs (matrice d'isolation T3).
+const FIXTURE_PASSWORD_HASH = hashSync('MotDePasse2026', 4);
+
+export async function insertTestUser(
+  email: string,
+  options: { firstName?: string; lastName?: string; platformAdmin?: boolean } = {},
+): Promise<TestUser> {
+  const { rows } = await pool.query<{ id: string }>(
+    `INSERT INTO users (email, password_hash, first_name, last_name, platform_role)
+     VALUES ($1, $2, $3, $4, $5)
+     RETURNING id`,
+    [
+      email,
+      FIXTURE_PASSWORD_HASH,
+      options.firstName ?? 'Test',
+      options.lastName ?? 'KitchenPulse',
+      options.platformAdmin ? 'platform_admin' : 'user',
+    ],
+  );
+  return { id: rows[0].id, email, token: await issueToken(rows[0].id) };
+}
+
+export async function addMembership(restaurantId: string, userId: string, role: LocalRole): Promise<void> {
+  await pool.query('INSERT INTO memberships (restaurant_id, user_id, role) VALUES ($1, $2, $3)', [
+    restaurantId,
+    userId,
+    role,
+  ]);
 }
 
 export async function createRestaurantWithOwner(
