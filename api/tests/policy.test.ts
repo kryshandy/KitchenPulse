@@ -24,6 +24,13 @@ const EXPECTED_POLICY: Record<string, readonly TenantAccessRole[]> = {
   'PATCH /api/v1/r/:slug/dishes/:id': ['owner', 'manager', 'cook'],
   'DELETE /api/v1/r/:slug/dishes/:id': ['owner', 'manager'],
   'GET /api/v1/r/:slug/menu': ['public'],
+  // T5 — tables et QR codes
+  'GET /api/v1/r/:slug/tables': ['owner', 'manager', 'waiter'],
+  'POST /api/v1/r/:slug/tables': ['owner', 'manager'],
+  'PATCH /api/v1/r/:slug/tables/:id': ['owner', 'manager'],
+  'DELETE /api/v1/r/:slug/tables/:id': ['owner', 'manager'],
+  'POST /api/v1/r/:slug/tables/:id/regenerate-token': ['owner', 'manager'],
+  'GET /api/v1/r/:slug/tables/by-token/:token': ['public'],
 };
 
 // Clé canonique d'une route du registre, en chemin complet.

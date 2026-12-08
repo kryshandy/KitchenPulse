@@ -4,6 +4,7 @@ import { authRouter } from './modules/auth/auth.routes';
 import { invitationsRouter } from './modules/invitations/invitations.routes';
 import './modules/members/members.routes';
 import './modules/menu/menu.routes';
+import './modules/tables/tables.routes';
 import {
   platformRestaurantsRouter,
   publicRestaurantsRouter,
