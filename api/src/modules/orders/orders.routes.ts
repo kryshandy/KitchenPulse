@@ -1,0 +1,115 @@
+import { AppError } from '../../shared/errors';
+import { limitOrderCreation } from '../../shared/rateLimit';
+import { defineTenantRoute } from '../../shared/tenant';
+import { validateBody, validateParams } from '../../shared/validate';
+import {
+  createOrderSchema,
+  listOrdersQuerySchema,
+  orderCursorSchema,
+  orderIdParamSchema,
+  trackTokenParamSchema,
+  updateOrderStatusSchema,
+  type CreateOrderInput,
+  type OrderCursor,
+  type UpdateOrderStatusInput,
+} from './orders.schemas';
+import {
+  cancelOrderByTrackToken,
+  createOrder,
+  getOrderByTrackToken,
+  getOrderDetail,
+  listMyOrders,
+  listOrders,
+  updateOrderStatus,
+} from './orders.service';
+import type { OrderStatus } from './orders.state';
+
+const validationError = (message: string) => new AppError(400, 'validation_error', message);
+
+// Le curseur est opaque pour le client : base64url du JSON { createdAt, id } de la dernière ligne vue.
+function parseListOrdersQuery(query: unknown): { status?: OrderStatus; limit?: number; cursor?: OrderCursor } {
+  const parsed = listOrdersQuerySchema.safeParse(query);
+  if (!parsed.success) {
+    const detail = parsed.error.issues.map(i => `${i.path.map(String).join('.')}: ${i.message}`).join('; ');
+    throw validationError(detail);
+  }
+  let cursor: OrderCursor | undefined;
+  if (parsed.data.cursor !== undefined) {
+    try {
+      const decoded: unknown = JSON.parse(Buffer.from(parsed.data.cursor, 'base64url').toString('utf8'));
+      const cursorParsed = orderCursorSchema.safeParse(decoded);
+      if (!cursorParsed.success) throw validationError('cursor invalide');
+      cursor = cursorParsed.data;
+    } catch (err) {
+      if (err instanceof AppError) throw err;
+      throw validationError('cursor invalide');
+    }
+  }
+  return { status: parsed.data.status, limit: parsed.data.limit, cursor };
+}
+
+// POST /api/v1/r/:slug/orders — accès : public, authentification facultative (invité ou compte)
+defineTenantRoute(
+  'post',
+  '/orders',
+  ['public', 'optional'],
+  validateBody(createOrderSchema),
+  limitOrderCreation,
+  async (req, res) => {
+    const order = await createOrder(req.tenant!, req.user?.id ?? null, req.body as CreateOrderInput);
+    res.status(201).json({ order });
+  },
+);
+
+// GET /api/v1/r/:slug/orders/track/:token — accès : public, suivi par jeton imprévisible
+defineTenantRoute('get', '/orders/track/:token', ['public'], validateParams(trackTokenParamSchema), async (req, res) => {
+  res.json({ order: await getOrderByTrackToken(req.tenant!, String(req.params.token)) });
+});
+
+// POST /api/v1/r/:slug/orders/track/:token/cancel — accès : public, annulation client tant que received
+defineTenantRoute(
+  'post',
+  '/orders/track/:token/cancel',
+  ['public'],
+  validateParams(trackTokenParamSchema),
+  async (req, res) => {
+    res.json({ order: await cancelOrderByTrackToken(req.tenant!, String(req.params.token)) });
+  },
+);
+
+// GET /api/v1/r/:slug/orders/mine — accès : utilisateur connecté, ses commandes dans ce restaurant uniquement
+// Déclarée avant /orders/:id pour que « mine » ne soit pas lu comme un identifiant.
+defineTenantRoute('get', '/orders/mine', ['authenticated'], async (req, res) => {
+  res.json({ orders: await listMyOrders(req.tenant!, req.user!.id) });
+});
+
+// GET /api/v1/r/:slug/orders — accès : waiter, cook, manager, owner du restaurant (liste paginée)
+defineTenantRoute('get', '/orders', ['waiter', 'cook', 'manager', 'owner'], async (req, res) => {
+  const query = parseListOrdersQuery(req.query);
+  const page = await listOrders(req.tenant!, query);
+  res.json({ orders: page.orders, nextCursor: page.nextCursor });
+});
+
+// GET /api/v1/r/:slug/orders/:id — accès : waiter, cook, manager, owner du restaurant
+defineTenantRoute('get', '/orders/:id', ['waiter', 'cook', 'manager', 'owner'], validateParams(orderIdParamSchema), async (req, res) => {
+  res.json({ order: await getOrderDetail(req.tenant!, String(req.params.id)) });
+});
+
+// PATCH /api/v1/r/:slug/orders/:id/status — accès : personnel (règle fine par transition dans le service)
+defineTenantRoute(
+  'patch',
+  '/orders/:id/status',
+  ['owner', 'manager', 'waiter', 'cook'],
+  validateParams(orderIdParamSchema),
+  validateBody(updateOrderStatusSchema),
+  async (req, res) => {
+    const order = await updateOrderStatus(
+      req.tenant!,
+      req.member!.role,
+      req.user!.id,
+      String(req.params.id),
+      (req.body as UpdateOrderStatusInput).status,
+    );
+    res.json({ order });
+  },
+);

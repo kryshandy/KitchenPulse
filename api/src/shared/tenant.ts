@@ -3,7 +3,7 @@ import type { RequestHandler } from 'express';
 import type { PoolClient } from 'pg';
 import { z } from 'zod';
 import { pool } from '../db';
-import { authenticate } from './auth';
+import { authenticate, optionalAuthenticate } from './auth';
 import { AppError } from './errors';
 
 // Rôles locaux : jamais stockés dans le jeton, toujours relus dans memberships.
@@ -11,7 +11,8 @@ export const LOCAL_ROLES = ['owner', 'manager', 'waiter', 'cook', 'customer'] as
 export type LocalRole = (typeof LOCAL_ROLES)[number];
 
 // Les pseudo-rôles servent à déclarer explicitement le niveau d'accès de chaque route.
-export const TENANT_ACCESS_ROLES = [...LOCAL_ROLES, 'public', 'authenticated', 'platform_admin'] as const;
+// 'optional' est un modificateur de 'public' : authentification facultative (jeton invalide = 401).
+export const TENANT_ACCESS_ROLES = [...LOCAL_ROLES, 'public', 'optional', 'authenticated', 'platform_admin'] as const;
 export type TenantAccessRole = (typeof TENANT_ACCESS_ROLES)[number];
 
 export type TenantStatus = 'draft' | 'pending_review' | 'active' | 'suspended' | 'closed';
@@ -139,7 +140,11 @@ export function defineTenantRoute(
   ...handlers: RequestHandler[]
 ): void {
   tenantRoutes.push({ method: method.toUpperCase() as Uppercase<TenantMethod>, path, roles: [...roles] });
-  const chain: RequestHandler[] = roles.includes('public') ? [] : [authenticate];
+  const chain: RequestHandler[] = roles.includes('public')
+    ? roles.includes('optional')
+      ? [optionalAuthenticate]
+      : []
+    : [authenticate];
   chain.push(resolveTenant, requireRole(...roles), ...handlers);
   (tenantRouter[method] as (routePath: string, ...middlewares: RequestHandler[]) => void)(path, ...chain);
 }

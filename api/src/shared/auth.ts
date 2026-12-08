@@ -32,6 +32,16 @@ export const authenticate: RequestHandler = async (req, _res, next) => {
   next();
 };
 
+// Authentification facultative (commandes publiques) : sans en-tête Authorization, la requête
+// continue en anonyme ; avec un en-tête présent mais invalide, refus 401 — jamais ignoré en silence.
+export const optionalAuthenticate: RequestHandler = async (req, _res, next) => {
+  if (req.headers.authorization === undefined) {
+    next();
+    return;
+  }
+  await authenticate(req, _res, next);
+};
+
 // Accès réservé à l'administration plateforme (rôle relu en base par authenticate)
 export const requirePlatformAdmin: RequestHandler = (req, _res, next) => {
   if (req.user?.platformRole !== 'platform_admin') {
