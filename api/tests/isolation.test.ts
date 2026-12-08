@@ -119,6 +119,16 @@ async function buildExample(route: TenantRouteDefinition, slug: string, targetUs
     assert.equal(created.status, 201, JSON.stringify(created.body));
     return created.body.order;
   };
+  const createPayment = async (): Promise<any> => {
+    const order = await createOrder();
+    const created = await request(`${base}/orders/${order.id}/payments`, {
+      method: 'POST',
+      token: fixture.users.owner.token,
+      body: { method: 'cash' },
+    });
+    assert.equal(created.status, 201, JSON.stringify(created.body));
+    return created.body.payment;
+  };
 
   switch (routeKey(route)) {
     case 'GET /members':
@@ -217,6 +227,26 @@ async function buildExample(route: TenantRouteDefinition, slug: string, targetUs
     case 'PATCH /orders/:id/status': {
       const order = await createOrder();
       return { path: `${base}/orders/${order.id}/status`, body: { status: 'preparing' }, success: 200 };
+    }
+    case 'POST /orders/track/:token/payments': {
+      const order = await createOrder();
+      return { path: `${base}/orders/track/${order.trackToken}/payments`, body: { method: 'cash' }, success: 201 };
+    }
+    case 'POST /orders/:id/payments': {
+      const order = await createOrder();
+      return { path: `${base}/orders/${order.id}/payments`, body: { method: 'cash' }, success: 201 };
+    }
+    case 'GET /orders/:id/payments': {
+      const order = await createOrder();
+      return { path: `${base}/orders/${order.id}/payments`, body: undefined, success: 200 };
+    }
+    case 'PATCH /payments/:id/confirm': {
+      const payment = await createPayment();
+      return { path: `${base}/payments/${payment.id}/confirm`, body: undefined, success: 200 };
+    }
+    case 'PATCH /payments/:id/cancel': {
+      const payment = await createPayment();
+      return { path: `${base}/payments/${payment.id}/cancel`, body: undefined, success: 200 };
     }
     default:
       assert.fail(`route du registre sans exemple dans la matrice : ${routeKey(route)}`);
@@ -430,6 +460,7 @@ const PUBLIC_ROUTE_KEYS = new Set<string>([
   'POST /orders',
   'GET /orders/track/:token',
   'POST /orders/track/:token/cancel',
+  'POST /orders/track/:token/payments',
 ]);
 
 test('matrice (c) : sans jeton, 401 sauf routes publiques explicites', async t => {

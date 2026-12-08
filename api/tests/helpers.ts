@@ -15,6 +15,7 @@ export interface RequestOptions {
   body?: unknown;
   token?: string;
   cookie?: string;
+  headers?: Record<string, string>;
 }
 
 export interface TestResponse {
@@ -46,6 +47,7 @@ export function startTestServer() {
     const headers: Record<string, string> = { 'content-type': 'application/json' };
     if (opts.token) headers.authorization = `Bearer ${opts.token}`;
     if (opts.cookie) headers.cookie = opts.cookie;
+    Object.assign(headers, opts.headers ?? {});
     const res = await fetch(base() + path, {
       method: opts.method ?? 'GET',
       headers,

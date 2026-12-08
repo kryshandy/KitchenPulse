@@ -616,7 +616,8 @@ test('suivi : forme exacte, aucune donnée privée (téléphone, adresse, invit�
 
   const r = await request(`/api/v1/r/${a.slug}/orders/track/${order.trackToken}`);
   assert.equal(r.status, 200, JSON.stringify(r.body));
-  assert.deepEqual(Object.keys(r.body.order).sort(), ['createdAt', 'items', 'number', 'serviceType', 'status', 'totalXaf']);
+  assert.deepEqual(Object.keys(r.body.order).sort(), ['createdAt', 'items', 'number', 'paymentStatus', 'serviceType', 'status', 'totalXaf']);
+  assert.equal(r.body.order.paymentStatus, 'unpaid');
   assert.equal(r.body.order.number, order.number);
   assert.equal(r.body.order.items[0].name, 'Plat suivi');
 
