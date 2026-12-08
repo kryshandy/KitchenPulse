@@ -61,6 +61,9 @@ async function makeRoleUsers(label: string): Promise<RoleUsers> {
 }
 
 test.before(async () => {
+  // Nettoyage préventif : une panne injectée d'un run précédent ne doit jamais survivre à un échec.
+  await pool.query('DROP TRIGGER IF EXISTS kp_test_fail_order_history_trg ON order_status_history');
+  await pool.query('DROP FUNCTION IF EXISTS kp_test_fail_order_history_fn()');
   await prepareTestDatabase();
   const aUsers = await makeRoleUsers('A');
   const bUsers = await makeRoleUsers('B');
@@ -1058,6 +1061,57 @@ test('transaction : un plat indisponible au milieu ne laisse ni commande, ni lig
     await countForA("SELECT count(*)::text AS count FROM sync_outbox WHERE restaurant_id = $1 AND entity = 'order'"),
     before.outbox,
   );
+});
+
+test('transaction (panne injectée) : une exception au milieu laisse tout inchangé et répond 500 générique', async () => {
+  assert.match(a.id, /^[0-9a-f-]{36}$/);
+  const dish = await mustPublishedDish(a, a.users.owner.token, { name: 'Plat panne injectée' });
+
+  await pool.query(`
+    CREATE OR REPLACE FUNCTION kp_test_fail_order_history_fn() RETURNS trigger AS $fn$
+    BEGIN
+      RAISE EXCEPTION 'panne injectee pour test d atomicite';
+    END;
+    $fn$ LANGUAGE plpgsql`);
+  await pool.query('DROP TRIGGER IF EXISTS kp_test_fail_order_history_trg ON order_status_history');
+  await pool.query(`
+    CREATE TRIGGER kp_test_fail_order_history_trg
+    BEFORE INSERT ON order_status_history
+    FOR EACH ROW WHEN (NEW.restaurant_id = '${a.id}'::uuid)
+    EXECUTE FUNCTION kp_test_fail_order_history_fn()`);
+
+  const snapshot = async () => {
+    const count = async (sql: string): Promise<number> => {
+      const { rows } = await pool.query<{ count: string }>(sql, [a.id]);
+      return Number(rows[0].count);
+    };
+    const { rows: counterRows } = await pool.query<{ last_number: number }>(
+      'SELECT COALESCE((SELECT last_number FROM order_counters WHERE restaurant_id = $1), 0) AS last_number',
+      [a.id],
+    );
+    return {
+      orders: await count('SELECT count(*)::text AS count FROM orders WHERE restaurant_id = $1'),
+      items: await count('SELECT count(*)::text AS count FROM order_items WHERE restaurant_id = $1'),
+      history: await count('SELECT count(*)::text AS count FROM order_status_history WHERE restaurant_id = $1'),
+      outbox: await count("SELECT count(*)::text AS count FROM sync_outbox WHERE restaurant_id = $1 AND entity = 'order'"),
+      lastNumber: counterRows[0].last_number,
+    };
+  };
+
+  try {
+    const before = await snapshot();
+    const r = await request(`/api/v1/r/${a.slug}/orders`, { method: 'POST', body: takeawayBody(dish.id) });
+    assert.equal(r.status, 500, JSON.stringify(r.body));
+    assert.deepEqual(r.body, { error: 'internal_error' });
+    assert.ok(!JSON.stringify(r.body).includes('panne'), 'aucun détail interne ne doit fuiter');
+    assert.deepEqual(await snapshot(), before);
+  } finally {
+    await pool.query('DROP TRIGGER IF EXISTS kp_test_fail_order_history_trg ON order_status_history');
+    await pool.query('DROP FUNCTION IF EXISTS kp_test_fail_order_history_fn()');
+  }
+
+  // Le déclencheur retiré, la même création réussit.
+  await mustCreateOrder(a, { body: takeawayBody(dish.id) });
 });
 
 test('journal et synchronisation : historique et outbox créés dans la transaction de création, PATCH et annulation', async () => {
