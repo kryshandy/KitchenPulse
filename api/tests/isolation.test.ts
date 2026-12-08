@@ -50,8 +50,33 @@ let platformAdmin: TestUser;
 
 const routeKey = (route: TenantRouteDefinition) => `${route.method} ${route.path}`;
 
-function buildExample(route: TenantRouteDefinition, slug: string, targetUserId: string) {
+async function buildExample(route: TenantRouteDefinition, slug: string, targetUserId: string) {
   const base = `/api/v1/r/${slug}`;
+  const fixture = slug === a.slug ? a : slug === b.slug ? b : undefined;
+  assert.ok(fixture, `restaurant de fixture introuvable pour le slug ${slug}`);
+
+  // Les exemples T4 créent une ressource fraîche du restaurant visé (via son owner) à chaque appel :
+  // la matrice rejoue la même route pour chaque rôle, y compris DELETE, sans dépendre de l'ordre.
+  const createCategory = async (): Promise<string> => {
+    const created = await request(`${base}/categories`, {
+      method: 'POST',
+      token: fixture.users.owner.token,
+      body: { name: 'Iso matrix category', sortOrder: 1 },
+    });
+    assert.equal(created.status, 201, JSON.stringify(created.body));
+    return created.body.category.id;
+  };
+  const createDish = async (): Promise<string> => {
+    const categoryId = await createCategory();
+    const created = await request(`${base}/dishes`, {
+      method: 'POST',
+      token: fixture.users.owner.token,
+      body: { categoryId, name: 'Iso matrix dish', priceXaf: 3500 },
+    });
+    assert.equal(created.status, 201, JSON.stringify(created.body));
+    return created.body.dish.id;
+  };
+
   switch (routeKey(route)) {
     case 'GET /members':
       return { path: `${base}/members`, body: undefined, success: 200 };
@@ -62,14 +87,48 @@ function buildExample(route: TenantRouteDefinition, slug: string, targetUserId: 
     case 'PATCH /members/:userId':
       // Cible : le serveur du restaurant visé, rôle inchangé (requête sans effet).
       return { path: `${base}/members/${targetUserId}`, body: { role: 'waiter' }, success: 200 };
+    case 'GET /categories':
+      return { path: `${base}/categories`, body: undefined, success: 200 };
+    case 'POST /categories':
+      return { path: `${base}/categories`, body: { name: 'Iso matrix category', sortOrder: 1 }, success: 201 };
+    case 'PATCH /categories/:id': {
+      const categoryId = await createCategory();
+      return { path: `${base}/categories/${categoryId}`, body: { sortOrder: 2 }, success: 200 };
+    }
+    case 'DELETE /categories/:id': {
+      const categoryId = await createCategory();
+      return { path: `${base}/categories/${categoryId}`, body: undefined, success: 200 };
+    }
+    case 'GET /dishes':
+      return { path: `${base}/dishes`, body: undefined, success: 200 };
+    case 'POST /dishes': {
+      const categoryId = await createCategory();
+      return {
+        path: `${base}/dishes`,
+        body: { categoryId, name: 'Iso matrix dish', priceXaf: 3500 },
+        success: 201,
+      };
+    }
+    case 'PATCH /dishes/:id': {
+      // Corps limité à isAvailable : valable pour owner/manager comme pour le cuisinier.
+      const dishId = await createDish();
+      return { path: `${base}/dishes/${dishId}`, body: { isAvailable: true }, success: 200 };
+    }
+    case 'DELETE /dishes/:id': {
+      const dishId = await createDish();
+      return { path: `${base}/dishes/${dishId}`, body: undefined, success: 200 };
+    }
+    case 'GET /menu':
+      return { path: `${base}/menu`, body: undefined, success: 200 };
     default:
       assert.fail(`route du registre sans exemple dans la matrice : ${routeKey(route)}`);
   }
 }
 
-// Le rôle figure-t-il dans la liste de la route ? 'authenticated' couvre tout compte connecté.
+// Le rôle figure-t-il dans la liste de la route ? 'authenticated' couvre tout compte connecté,
+// 'public' couvre tout le monde, jeton ou non.
 function isAllowed(route: TenantRouteDefinition, role: LocalRole): boolean {
-  return route.roles.includes('authenticated') || route.roles.includes(role);
+  return route.roles.includes('public') || route.roles.includes('authenticated') || route.roles.includes(role);
 }
 
 async function makeRoleUsers(label: 'A' | 'B'): Promise<RoleUsers> {
@@ -243,7 +302,7 @@ test('matrice (a) : sur son restaurant, succès si et seulement si le rôle est 
   for (const route of tenantRoutes) {
     for (const role of LOCAL_ROLES) {
       await t.test(`${routeKey(route)} — ${role}`, async () => {
-        const example = buildExample(route, a.slug, a.users.waiter.id);
+        const example = await buildExample(route, a.slug, a.users.waiter.id);
         const r = await request(example.path, {
           method: route.method,
           token: a.users[role].token,
@@ -260,9 +319,9 @@ test('matrice (a) : sur son restaurant, succès si et seulement si le rôle est 
   }
 });
 
-// Liste explicite des routes publiques du registre : aucune à ce jour (la fiche
-// publique GET /api/v1/r/:slug est hors registre, testée séparément ci-dessous).
-const PUBLIC_ROUTE_KEYS = new Set<string>([]);
+// Liste explicite des routes publiques du registre : le menu public T4 (GET /menu).
+// La fiche publique GET /api/v1/r/:slug reste hors registre, testée séparément ci-dessous.
+const PUBLIC_ROUTE_KEYS = new Set<string>(['GET /menu']);
 
 test('matrice (c) : sans jeton, 401 sauf routes publiques explicites', async t => {
   const registryPublicKeys = tenantRoutes
@@ -273,7 +332,7 @@ test('matrice (c) : sans jeton, 401 sauf routes publiques explicites', async t =
 
   for (const route of tenantRoutes) {
     await t.test(`${routeKey(route)} — anonyme`, async () => {
-      const example = buildExample(route, a.slug, a.users.waiter.id);
+      const example = await buildExample(route, a.slug, a.users.waiter.id);
       const r = await request(example.path, { method: route.method, body: example.body });
       if (PUBLIC_ROUTE_KEYS.has(routeKey(route))) {
         assert.equal(r.status, example.success, JSON.stringify(r.body));
@@ -377,7 +436,7 @@ test('matrice (b) : même requête avec le slug de l’autre restaurant, jamais 
   for (const route of tenantRoutes) {
     for (const role of LOCAL_ROLES) {
       await t.test(`${routeKey(route)} — ${role} de A sur B`, async () => {
-        const example = buildExample(route, b.slug, b.users.waiter.id);
+        const example = await buildExample(route, b.slug, b.users.waiter.id);
         const r = await request(example.path, {
           method: route.method,
           token: a.users[role].token,
@@ -392,6 +451,12 @@ test('matrice (b) : même requête avec le slug de l’autre restaurant, jamais 
           assert.equal(r.body.membership.id, a.users[role].id);
           const members = await request(`/api/v1/r/${b.slug}/members`, { token: a.users[role].token });
           assert.equal(members.status, 403, JSON.stringify(members.body));
+          return;
+        }
+
+        if (route.roles.includes('public')) {
+          // Route publique (menu T4) : accessible depuis n'importe quel slug actif, sans jeton comme avec.
+          assert.equal(r.status, example.success, JSON.stringify(r.body));
           return;
         }
 

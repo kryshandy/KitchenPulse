@@ -77,3 +77,4 @@ jeton de rafraîchissement rotatif en cookie httpOnly, déconnexion) avec 7 test
 T1 terminée (restaurants, adhésions, fiche publique, statut par l’admin plateforme).
 T2 terminée (cloisonnement par restaurant, invitations, gestion des membres, registre des routes tenant).
 T3 terminée (matrice d’isolation automatique depuis `tenantRoutes`, complétude du registre, fuites de données entre restaurants).
+T4 terminée (carte : catégories et plats CRUD avec suppression douce, menu public groupé, cuisinier limité à la disponibilité, verrou `EXPECTED_POLICY` écrit à la main dans `api/tests/policy.test.ts`).
