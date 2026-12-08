@@ -2,6 +2,7 @@ services:
   db:
     image: postgres:16
     container_name: kp-postgres
+    restart: unless-stopped
     environment:
       POSTGRES_USER: kp
       POSTGRES_PASSWORD: ${KP_DB_PASSWORD:?définissez KP_DB_PASSWORD dans le fichier .env}
