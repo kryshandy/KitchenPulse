@@ -4,7 +4,7 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "tsx --test --test-concurrency=1 tests/auth.test.ts tests/restaurants.test.ts tests/tenant.test.ts tests/invitations.test.ts tests/members.test.ts tests/isolation.test.ts tests/policy.test.ts tests/menu.test.ts tests/tables.test.ts",
+    "test": "tsx --test --test-concurrency=1 tests/auth.test.ts tests/restaurants.test.ts tests/tenant.test.ts tests/invitations.test.ts tests/members.test.ts tests/isolation.test.ts tests/policy.test.ts tests/menu.test.ts tests/tables.test.ts tests/orders.test.ts",
     "dev": "tsx watch src/server.ts",
     "typecheck": "tsc --noEmit",
     "migrate": "tsx src/migrate.ts"

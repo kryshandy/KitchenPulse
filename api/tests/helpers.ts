@@ -21,6 +21,7 @@ export interface TestResponse {
   status: number;
   body: any;
   setCookie: string[];
+  headers: Record<string, string>;
 }
 
 export type RequestFn = (path: string, opts?: RequestOptions) => Promise<TestResponse>;
@@ -55,6 +56,7 @@ export function startTestServer() {
       status: res.status,
       body: text ? JSON.parse(text) : null,
       setCookie: res.headers.getSetCookie(),
+      headers: Object.fromEntries(res.headers.entries()),
     };
   };
 

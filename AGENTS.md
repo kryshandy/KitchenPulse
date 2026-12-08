@@ -55,6 +55,7 @@ tous sauf le `platform_admin` ; slug inconnu ou supprimé → 404 ; non-membre d
   ne peut ni lire ni modifier les données du restaurant B (réponse 403 ou 404).
 - Toute nouvelle route d'un restaurant doit être enregistrée dans `tenantRoutes` ; le test d'isolation doit rester vert.
 - Toute modification d'accès à une route exige de modifier consciemment `EXPECTED_POLICY` (dans `api/tests/policy.test.ts`, table écrite à la main, indépendante du registre).
+- Niveaux d'accès des routes d'un restaurant : `public` (sans jeton ; le modificateur `optional` ajoute une authentification facultative — un en-tête `Authorization` présent mais invalide donne 401, jamais ignoré en silence), `authenticated` (utilisateur connecté, sans adhésion requise, ex. `GET /orders/mine` qui ne renvoie que ses propres commandes), ou liste explicite de rôles locaux.
 - Ne jamais afficher d'informations différentes selon qu'un compte existe ou non (connexion, inscription).
 
 ## Façon de travailler
@@ -79,3 +80,4 @@ T2 terminée (cloisonnement par restaurant, invitations, gestion des membres, re
 T3 terminée (matrice d’isolation automatique depuis `tenantRoutes`, complétude du registre, fuites de données entre restaurants).
 T4 terminée (carte : catégories et plats CRUD avec suppression douce, menu public groupé, cuisinier limité à la disponibilité, verrou `EXPECTED_POLICY` écrit à la main dans `api/tests/policy.test.ts`).
 T5 terminée (tables et QR codes : CRUD, plafond de 200 tables, suppression douce refusée avec commandes ouvertes, régénération de jeton, résolution publique par jeton ; le waiter ne voit jamais le jeton QR).
+T6 terminée (commandes : création publique à authentification facultative avec total serveur et prix figés, suivi et annulation par jeton, listes du personnel paginées, machine à états pure dans `orders.state.ts`, journal `order_status_history` et événements `sync_outbox` dans les transactions, limitation de débit en mémoire par IP et par jeton de table).

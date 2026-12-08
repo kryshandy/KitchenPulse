@@ -4,6 +4,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { pool } from '../src/db';
+import { resetOrderRateLimitersForTests } from '../src/shared/rateLimit';
 import {
   LOCAL_ROLES,
   tenantRoutes,
@@ -55,6 +56,9 @@ let tableNumberCounter = 6000;
 const nextTableNumber = () => ++tableNumberCounter;
 
 async function buildExample(route: TenantRouteDefinition, slug: string, targetUserId: string) {
+  // Le serveur de test partage une seule IP : sans réinitialisation, la limitation de débit
+  // des POST /orders (testée dans orders.test.ts) masquerait les codes d'accès de la matrice.
+  resetOrderRateLimitersForTests();
   const base = `/api/v1/r/${slug}`;
   const fixture = slug === a.slug ? a : slug === b.slug ? b : undefined;
   assert.ok(fixture, `restaurant de fixture introuvable pour le slug ${slug}`);
@@ -88,6 +92,32 @@ async function buildExample(route: TenantRouteDefinition, slug: string, targetUs
     });
     assert.equal(created.status, 201, JSON.stringify(created.body));
     return created.body.dish.id;
+  };
+  const createPublishedDish = async (): Promise<any> => {
+    const categoryId = await createCategory();
+    const created = await request(`${base}/dishes`, {
+      method: 'POST',
+      token: fixture.users.owner.token,
+      body: { categoryId, name: 'Iso matrix dish', priceXaf: 3500, isPublished: true, isAvailable: true },
+    });
+    assert.equal(created.status, 201, JSON.stringify(created.body));
+    return created.body.dish;
+  };
+  const createOrder = async (): Promise<any> => {
+    const table = await createTable();
+    const dish = await createPublishedDish();
+    const created = await request(`${base}/orders`, {
+      method: 'POST',
+      body: {
+        serviceType: 'dine_in',
+        tableToken: table.qrToken,
+        guestName: 'Iso Guest',
+        contactPhone: '+237690000001',
+        items: [{ dishId: dish.id, quantity: 1 }],
+      },
+    });
+    assert.equal(created.status, 201, JSON.stringify(created.body));
+    return created.body.order;
   };
 
   switch (routeKey(route)) {
@@ -152,6 +182,41 @@ async function buildExample(route: TenantRouteDefinition, slug: string, targetUs
     case 'GET /tables/by-token/:token': {
       const table = await createTable();
       return { path: `${base}/tables/by-token/${table.qrToken}`, body: undefined, success: 200 };
+    }
+    case 'POST /orders': {
+      const table = await createTable();
+      const dish = await createPublishedDish();
+      return {
+        path: `${base}/orders`,
+        body: {
+          serviceType: 'dine_in',
+          tableToken: table.qrToken,
+          guestName: 'Iso Guest',
+          contactPhone: '+237690000001',
+          items: [{ dishId: dish.id, quantity: 1 }],
+        },
+        success: 201,
+      };
+    }
+    case 'GET /orders/track/:token': {
+      const order = await createOrder();
+      return { path: `${base}/orders/track/${order.trackToken}`, body: undefined, success: 200 };
+    }
+    case 'POST /orders/track/:token/cancel': {
+      const order = await createOrder();
+      return { path: `${base}/orders/track/${order.trackToken}/cancel`, body: undefined, success: 200 };
+    }
+    case 'GET /orders/mine':
+      return { path: `${base}/orders/mine`, body: undefined, success: 200 };
+    case 'GET /orders':
+      return { path: `${base}/orders`, body: undefined, success: 200 };
+    case 'GET /orders/:id': {
+      const order = await createOrder();
+      return { path: `${base}/orders/${order.id}`, body: undefined, success: 200 };
+    }
+    case 'PATCH /orders/:id/status': {
+      const order = await createOrder();
+      return { path: `${base}/orders/${order.id}/status`, body: { status: 'preparing' }, success: 200 };
     }
     default:
       assert.fail(`route du registre sans exemple dans la matrice : ${routeKey(route)}`);
@@ -341,7 +406,12 @@ test('matrice (a) : sur son restaurant, succès si et seulement si le rôle est 
           token: a.users[role].token,
           body: example.body,
         });
-        if (isAllowed(route, role)) {
+        if (routeKey(route) === 'PATCH /orders/:id/status' && role === 'waiter') {
+          // La route autorise le waiter en général (ready→served, served→closed), mais pas
+          // received→preparing, réservé à cook/manager/owner : transition valide, rôle refusé.
+          assert.equal(r.status, 403, JSON.stringify(r.body));
+          assert.equal(r.body?.error, 'forbidden');
+        } else if (isAllowed(route, role)) {
           assert.equal(r.status, example.success, JSON.stringify(r.body));
         } else {
           assert.equal(r.status, 403, JSON.stringify(r.body));
@@ -354,7 +424,13 @@ test('matrice (a) : sur son restaurant, succès si et seulement si le rôle est 
 
 // Liste explicite des routes publiques du registre : le menu public T4 et la résolution QR T5.
 // La fiche publique GET /api/v1/r/:slug reste hors registre, testée séparément ci-dessous.
-const PUBLIC_ROUTE_KEYS = new Set<string>(['GET /menu', 'GET /tables/by-token/:token']);
+const PUBLIC_ROUTE_KEYS = new Set<string>([
+  'GET /menu',
+  'GET /tables/by-token/:token',
+  'POST /orders',
+  'GET /orders/track/:token',
+  'POST /orders/track/:token/cancel',
+]);
 
 test('matrice (c) : sans jeton, 401 sauf routes publiques explicites', async t => {
   const registryPublicKeys = tenantRoutes
@@ -488,8 +564,19 @@ test('matrice (b) : même requête avec le slug de l’autre restaurant, jamais 
         }
 
         if (route.roles.includes('public')) {
-          // Route publique (menu T4) : accessible depuis n'importe quel slug actif, sans jeton comme avec.
+          // Route publique (menu T4, commandes T6) : accessible depuis n'importe quel slug actif.
           assert.equal(r.status, example.success, JSON.stringify(r.body));
+          return;
+        }
+
+        if (route.roles.includes('authenticated')) {
+          // GET /orders/mine : un connecté d'un autre restaurant ne voit que ses propres commandes.
+          assert.equal(r.status, 200, JSON.stringify(r.body));
+          assert.ok(Array.isArray(r.body.orders), JSON.stringify(r.body));
+          assert.ok(
+            r.body.orders.every((order: any) => order.customerId === a.users[role].id),
+            `commandes d'un autre utilisateur exposées : ${JSON.stringify(r.body)}`,
+          );
           return;
         }
 
