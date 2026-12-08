@@ -10,10 +10,10 @@ export function signAccessToken(userId: string, platformRole: string): string {
   });
 }
 
-export function verifyAccessToken(token: string): { sub: string } {
+export function verifyAccessToken(token: string): { sub: string; exp?: number } {
   const payload = jwt.verify(token, config.JWT_ACCESS_SECRET, { algorithms: ['HS256'] });
   if (typeof payload === 'string' || !payload.sub) throw new Error('jeton invalide');
-  return { sub: payload.sub };
+  return { sub: String(payload.sub), exp: typeof payload.exp === 'number' ? payload.exp : undefined };
 }
 
 export const newRefreshToken = (): string => randomBytes(48).toString('base64url');

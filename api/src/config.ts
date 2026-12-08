@@ -9,6 +9,16 @@ const schema = z.object({
   ACCESS_TOKEN_TTL_SECONDS: z.coerce.number().int().positive().default(900),
   REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().positive().default(30),
   COOKIE_SECURE: z.enum(['true', 'false']).default('false').transform(v => v === 'true'),
+  // Origines CORS supplémentaires pour Socket.io (liste séparée par des virgules, jamais « * »).
+  CORS_ORIGINS: z
+    .string()
+    .default('')
+    .transform(v =>
+      v
+        .split(',')
+        .map(origin => origin.trim())
+        .filter(Boolean),
+    ),
 });
 
 const raw = { ...process.env };
