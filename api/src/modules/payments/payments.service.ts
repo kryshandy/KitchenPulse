@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import type { PoolClient } from 'pg';
+import type { RealtimeEvent } from '../../realtime/realtime';
 import { AppError } from '../../shared/errors';
 import { withTenant, type Tenant } from '../../shared/tenant';
 import type { OrderStatus } from '../orders/orders.state';
@@ -22,6 +23,7 @@ export interface CreatePaymentResult {
   payment: PaymentView;
   httpStatus: 200 | 201;
   created: boolean;
+  events: RealtimeEvent[];
 }
 
 export interface ConfirmPaymentResult {
@@ -29,6 +31,7 @@ export interface ConfirmPaymentResult {
   orderId: string;
   orderStatusAfter: OrderStatus;
   closedOrder: boolean;
+  events: RealtimeEvent[];
 }
 
 interface PaymentRow {
@@ -128,7 +131,7 @@ async function createForOrder(
 ): Promise<CreatePaymentResult> {
   if (idempotencyKey) {
     const existing = await findPaymentByIdempotencyKey(client, tenant.id, idempotencyKey);
-    if (existing) return { payment: toPaymentView(existing), httpStatus: 200, created: false };
+    if (existing) return { payment: toPaymentView(existing), httpStatus: 200, created: false, events: [] };
   }
   if (order.status === 'cancelled') {
     throw new AppError(409, 'order_cancelled', 'Une commande annulée ne peut pas être payée');
@@ -140,7 +143,7 @@ async function createForOrder(
     throw new AppError(409, 'already_paid', 'Cette commande est déjà payée');
   }
   const pending = await findPaymentByStatus(client, tenant.id, order.id, 'pending');
-  if (pending) return { payment: toPaymentView(pending), httpStatus: 200, created: false };
+  if (pending) return { payment: toPaymentView(pending), httpStatus: 200, created: false, events: [] };
 
   const key = idempotencyKey ?? `srv-${randomBytes(24).toString('hex')}`;
   const { rows } = await client.query<PaymentRow>(
@@ -157,7 +160,14 @@ async function createForOrder(
     method: payment.method,
     amountXaf: payment.amountXaf,
   });
-  return { payment, httpStatus: 201, created: true };
+  return {
+    payment,
+    httpStatus: 201,
+    created: true,
+    events: [
+      { type: 'payment:update', restaurantId: tenant.id, orderId: order.id, paymentId: payment.id, status: payment.status },
+    ],
+  };
 }
 
 async function createPaymentInternal(
@@ -179,13 +189,13 @@ async function createPaymentInternal(
       const order = await resolveOrder(client);
       if (idempotencyKey) {
         const existing = await findPaymentByIdempotencyKey(client, tenant.id, idempotencyKey);
-        if (existing) return { payment: toPaymentView(existing), httpStatus: 200, created: false };
+        if (existing) return { payment: toPaymentView(existing), httpStatus: 200, created: false, events: [] };
       }
       if (await findPaymentByStatus(client, tenant.id, order.id, 'succeeded')) {
         throw new AppError(409, 'already_paid', 'Cette commande est déjà payée');
       }
       const pending = await findPaymentByStatus(client, tenant.id, order.id, 'pending');
-      if (pending) return { payment: toPaymentView(pending), httpStatus: 200, created: false };
+      if (pending) return { payment: toPaymentView(pending), httpStatus: 200, created: false, events: [] };
       throw err;
     });
   }
@@ -313,11 +323,26 @@ export async function confirmPayment(
       }
     }
 
-    return { payment: succeeded, orderId: order.id, orderStatusAfter, closedOrder };
+    const events: RealtimeEvent[] = [
+      {
+        type: 'payment:update',
+        restaurantId: tenant.id,
+        orderId: order.id,
+        paymentId: succeeded.id,
+        status: succeeded.status,
+      },
+    ];
+    if (closedOrder) {
+      events.push({ type: 'order:status', restaurantId: tenant.id, orderId: order.id, status: 'closed' });
+    }
+    return { payment: succeeded, orderId: order.id, orderStatusAfter, closedOrder, events };
   });
 }
 
-export async function cancelPayment(tenant: Tenant, paymentId: string): Promise<PaymentView> {
+export async function cancelPayment(
+  tenant: Tenant,
+  paymentId: string,
+): Promise<{ payment: PaymentView; events: RealtimeEvent[] }> {
   return withTenant(tenant.id, async client => {
     const found = await client.query<PaymentRow>(
       `SELECT ${PAYMENT_FIELDS} FROM payments
@@ -347,7 +372,18 @@ export async function cancelPayment(tenant: Tenant, paymentId: string): Promise<
       method: cancelled.method,
       amountXaf: cancelled.amountXaf,
     });
-    return cancelled;
+    return {
+      payment: cancelled,
+      events: [
+        {
+          type: 'payment:update',
+          restaurantId: tenant.id,
+          orderId: cancelled.orderId,
+          paymentId: cancelled.id,
+          status: cancelled.status,
+        },
+      ],
+    };
   });
 }
 

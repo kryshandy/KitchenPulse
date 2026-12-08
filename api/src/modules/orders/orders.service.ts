@@ -1,4 +1,5 @@
 import type { PoolClient } from 'pg';
+import type { RealtimeEvent } from '../../realtime/realtime';
 import { AppError } from '../../shared/errors';
 import { withTenant, type LocalRole, type Tenant } from '../../shared/tenant';
 import type { CreateOrderInput, OrderCursor } from './orders.schemas';
@@ -15,6 +16,11 @@ export interface CreatedOrderItemView {
   quantity: number;
   unitPriceXaf: number;
   lineTotalXaf: number;
+}
+
+export interface CreateOrderResult {
+  order: CreatedOrderView;
+  events: RealtimeEvent[];
 }
 
 export interface CreatedOrderView {
@@ -194,7 +200,7 @@ export async function createOrder(
   tenant: Tenant,
   actorUserId: string | null,
   input: CreateOrderInput,
-): Promise<CreatedOrderView> {
+): Promise<CreateOrderResult> {
   if (tenant.status !== 'active') throw notFound();
 
   return withTenant(tenant.id, async client => {
@@ -318,13 +324,25 @@ export async function createOrder(
     });
 
     return {
-      id: order.id,
-      number: order.number,
-      status: order.status,
-      serviceType: order.service_type,
-      totalXaf: order.total_xaf,
-      trackToken: order.track_token,
-      items: itemViews,
+      order: {
+        id: order.id,
+        number: order.number,
+        status: order.status,
+        serviceType: order.service_type,
+        totalXaf: order.total_xaf,
+        trackToken: order.track_token,
+        items: itemViews,
+      },
+      events: [
+        {
+          type: 'order:new',
+          restaurantId: tenant.id,
+          orderId: order.id,
+          number: order.number,
+          status: order.status,
+          serviceType: order.service_type,
+        },
+      ],
     };
   });
 }
@@ -346,7 +364,10 @@ export async function getOrderByTrackToken(tenant: Tenant, token: string): Promi
   });
 }
 
-export async function cancelOrderByTrackToken(tenant: Tenant, token: string): Promise<PublicOrderView> {
+export async function cancelOrderByTrackToken(
+  tenant: Tenant,
+  token: string,
+): Promise<{ order: PublicOrderView; events: RealtimeEvent[] }> {
   if (tenant.status !== 'active') throw notFound();
   return withTenant(tenant.id, async client => {
     const { rows } = await client.query<OrderRow>(
@@ -378,7 +399,13 @@ export async function cancelOrderByTrackToken(tenant: Tenant, token: string): Pr
       toStatus: 'cancelled',
     });
 
-    return toPublicView(updated.rows[0], await fetchItems(client, tenant.id, current.id));
+    return {
+      order: toPublicView(
+        { ...updated.rows[0], payment_status: current.payment_status },
+        await fetchItems(client, tenant.id, current.id),
+      ),
+      events: [{ type: 'order:status', restaurantId: tenant.id, orderId: current.id, status: 'cancelled' }],
+    };
   });
 }
 
@@ -471,7 +498,7 @@ export async function updateOrderStatus(
   actorUserId: string,
   orderId: string,
   targetStatus: OrderStatus,
-): Promise<StaffOrderView> {
+): Promise<{ order: StaffOrderView; events: RealtimeEvent[] }> {
   return withTenant(tenant.id, async client => {
     const current = await client.query<{ number: string; status: OrderStatus }>(
       `SELECT number, status FROM orders
@@ -507,7 +534,10 @@ export async function updateOrderStatus(
       toStatus: targetStatus,
     });
 
-    return toStaffView(updated.rows[0], await fetchItems(client, tenant.id, orderId), canSeeOrderContact(actorRole));
+    return {
+      order: toStaffView(updated.rows[0], await fetchItems(client, tenant.id, orderId), canSeeOrderContact(actorRole)),
+      events: [{ type: 'order:status', restaurantId: tenant.id, orderId, status: targetStatus }],
+    };
   });
 }
 

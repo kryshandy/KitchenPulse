@@ -1,3 +1,4 @@
+import { emitRealtimeEvents } from '../../realtime/realtime';
 import { AppError } from '../../shared/errors';
 import { limitOrderCreation } from '../../shared/rateLimit';
 import { defineTenantRoute } from '../../shared/tenant';
@@ -57,8 +58,9 @@ defineTenantRoute(
   validateBody(createOrderSchema),
   limitOrderCreation,
   async (req, res) => {
-    const order = await createOrder(req.tenant!, req.user?.id ?? null, req.body as CreateOrderInput);
-    res.status(201).json({ order });
+    const result = await createOrder(req.tenant!, req.user?.id ?? null, req.body as CreateOrderInput);
+    emitRealtimeEvents(result.events);
+    res.status(201).json({ order: result.order });
   },
 );
 
@@ -74,7 +76,9 @@ defineTenantRoute(
   ['public'],
   validateParams(trackTokenParamSchema),
   async (req, res) => {
-    res.json({ order: await cancelOrderByTrackToken(req.tenant!, String(req.params.token)) });
+    const result = await cancelOrderByTrackToken(req.tenant!, String(req.params.token));
+    emitRealtimeEvents(result.events);
+    res.json({ order: result.order });
   },
 );
 
@@ -104,13 +108,14 @@ defineTenantRoute(
   validateParams(orderIdParamSchema),
   validateBody(updateOrderStatusSchema),
   async (req, res) => {
-    const order = await updateOrderStatus(
+    const result = await updateOrderStatus(
       req.tenant!,
       req.member!.role,
       req.user!.id,
       String(req.params.id),
       (req.body as UpdateOrderStatusInput).status,
     );
-    res.json({ order });
+    emitRealtimeEvents(result.events);
+    res.json({ order: result.order });
   },
 );

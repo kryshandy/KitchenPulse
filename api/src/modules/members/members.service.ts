@@ -1,3 +1,4 @@
+import { revokeRestaurantMembership } from '../../realtime/realtime';
 import { AppError } from '../../shared/errors';
 import { withTenant } from '../../shared/tenant';
 import type { LocalRole, Tenant } from '../../shared/tenant';
@@ -50,7 +51,7 @@ export async function updateMember(
   targetUserId: string,
   input: UpdateMemberInput,
 ): Promise<MemberView> {
-  return withTenant(restaurantId, async client => {
+  const updated = await withTenant(restaurantId, async client => {
     // Verrou des propriétaires actifs : deux dégradations concurrentes ne peuvent pas laisser 0 owner.
     const owners = await client.query<{ user_id: string }>(
       `SELECT user_id
@@ -98,6 +99,9 @@ export async function updateMember(
     );
     return toMemberView(rows[0]);
   });
+  // Après le commit : les connexions temps réel de l'utilisateur quittent les salles du restaurant.
+  revokeRestaurantMembership(targetUserId, restaurantId);
+  return updated;
 }
 
 // Adhésion customer libre dans un restaurant actif : idempotente et sans élévation de rôle.

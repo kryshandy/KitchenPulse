@@ -1,3 +1,4 @@
+import { emitRealtimeEvents } from '../../realtime/realtime';
 import { AppError } from '../../shared/errors';
 import { limitPaymentCreation } from '../../shared/rateLimit';
 import { defineTenantRoute } from '../../shared/tenant';
@@ -41,6 +42,7 @@ defineTenantRoute(
       String(req.params.token),
       (req.body as CreatePaymentInput).method,
     );
+    emitRealtimeEvents(result.events);
     res.status(result.httpStatus).json({ payment: result.payment });
   },
 );
@@ -59,6 +61,7 @@ defineTenantRoute(
       (req.body as CreatePaymentInput).method,
       readIdempotencyKey(req),
     );
+    emitRealtimeEvents(result.events);
     res.status(result.httpStatus).json({ payment: result.payment });
   },
 );
@@ -82,6 +85,7 @@ defineTenantRoute(
   validateParams(paymentIdParamSchema),
   async (req, res) => {
     const result = await confirmPayment(req.tenant!, String(req.params.id), req.user!.id);
+    emitRealtimeEvents(result.events);
     res.json({ payment: result.payment });
   },
 );
@@ -93,6 +97,8 @@ defineTenantRoute(
   ['waiter', 'manager', 'owner'],
   validateParams(paymentIdParamSchema),
   async (req, res) => {
-    res.json({ payment: await cancelPayment(req.tenant!, String(req.params.id)) });
+    const result = await cancelPayment(req.tenant!, String(req.params.id));
+    emitRealtimeEvents(result.events);
+    res.json({ payment: result.payment });
   },
 );
