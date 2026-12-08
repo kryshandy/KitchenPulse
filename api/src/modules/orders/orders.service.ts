@@ -27,12 +27,15 @@ export interface CreatedOrderView {
   items: CreatedOrderItemView[];
 }
 
+export type OrderPaymentStatus = 'unpaid' | 'pending' | 'paid';
+
 // Vue publique (suivi par jeton) : jamais de téléphone, d'adresse, ni de jeton/données d'autres commandes.
 export interface PublicOrderView {
   number: string;
   status: OrderStatus;
   serviceType: string;
   totalXaf: number;
+  paymentStatus: OrderPaymentStatus;
   items: CreatedOrderItemView[];
   createdAt: Date;
 }
@@ -73,6 +76,7 @@ interface OrderRow {
   created_at: Date;
   updated_at: Date;
   version: number;
+  payment_status?: OrderPaymentStatus;
 }
 
 interface OrderItemRow {
@@ -85,6 +89,12 @@ interface OrderItemRow {
 
 const ORDER_FIELDS = `id, number, status, service_type, total_xaf, track_token, customer_id, guest_name,
   contact_phone, delivery_address, table_id, notes, created_at, updated_at, version`;
+
+// Statut de paiement dérivé des paiements, sans jamais exposer d'identifiant de paiement en public.
+const PAYMENT_STATUS_EXPR = `CASE
+    WHEN EXISTS (SELECT 1 FROM payments p WHERE p.restaurant_id = orders.restaurant_id AND p.order_id = orders.id AND p.status = 'succeeded' AND p.deleted_at IS NULL) THEN 'paid'
+    WHEN EXISTS (SELECT 1 FROM payments p WHERE p.restaurant_id = orders.restaurant_id AND p.order_id = orders.id AND p.status = 'pending' AND p.deleted_at IS NULL) THEN 'pending'
+    ELSE 'unpaid' END AS payment_status`;
 
 const notFound = () => new AppError(404, 'not_found', 'Restaurant introuvable');
 const orderNotFound = () => new AppError(404, 'order_not_found', 'Commande introuvable');
@@ -143,6 +153,7 @@ function toPublicView(row: OrderRow, items: CreatedOrderItemView[]): PublicOrder
     status: row.status,
     serviceType: row.service_type,
     totalXaf: row.total_xaf,
+    paymentStatus: row.payment_status ?? 'unpaid',
     items,
     createdAt: row.created_at,
   };
@@ -326,7 +337,7 @@ export async function getOrderByTrackToken(tenant: Tenant, token: string): Promi
   if (tenant.status !== 'active') throw notFound();
   return withTenant(tenant.id, async client => {
     const { rows } = await client.query<OrderRow>(
-      `SELECT ${ORDER_FIELDS} FROM orders
+      `SELECT ${ORDER_FIELDS}, ${PAYMENT_STATUS_EXPR} FROM orders
         WHERE restaurant_id = $1 AND track_token = $2 AND deleted_at IS NULL`,
       [tenant.id, token],
     );
@@ -339,7 +350,7 @@ export async function cancelOrderByTrackToken(tenant: Tenant, token: string): Pr
   if (tenant.status !== 'active') throw notFound();
   return withTenant(tenant.id, async client => {
     const { rows } = await client.query<OrderRow>(
-      `SELECT ${ORDER_FIELDS} FROM orders
+      `SELECT ${ORDER_FIELDS}, ${PAYMENT_STATUS_EXPR} FROM orders
         WHERE restaurant_id = $1 AND track_token = $2 AND deleted_at IS NULL
           FOR UPDATE`,
       [tenant.id, token],

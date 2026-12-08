@@ -70,6 +70,8 @@ let clock: () => number = Date.now;
 
 export const orderIpRateLimiter = new SlidingWindowRateLimiter(20, 10 * 60 * 1000, () => clock());
 export const orderTableRateLimiter = new SlidingWindowRateLimiter(10, 10 * 60 * 1000, () => clock());
+export const paymentIpRateLimiter = new SlidingWindowRateLimiter(20, 10 * 60 * 1000, () => clock());
+export const paymentTokenRateLimiter = new SlidingWindowRateLimiter(5, 10 * 60 * 1000, () => clock());
 
 export function setOrderRateLimitClockForTests(now: (() => number) | null): void {
   clock = now ?? Date.now;
@@ -78,6 +80,8 @@ export function setOrderRateLimitClockForTests(now: (() => number) | null): void
 export function resetOrderRateLimitersForTests(): void {
   orderIpRateLimiter.reset();
   orderTableRateLimiter.reset();
+  paymentIpRateLimiter.reset();
+  paymentTokenRateLimiter.reset();
 }
 
 // 20 commandes par IP et 10 minutes, 10 par jeton de table et 10 minutes.
@@ -97,5 +101,24 @@ export const limitOrderCreation: RequestHandler = (req, res, next) => {
 
   orderIpRateLimiter.record(ip);
   if (tableKey) orderTableRateLimiter.record(tableKey);
+  next();
+};
+
+// Paiements publics par jeton de suivi : 20 par IP et 5 par jeton, par fenêtre de 10 minutes.
+export const limitPaymentCreation: RequestHandler = (req, res, next) => {
+  const ip = req.socket.remoteAddress ?? 'unknown';
+  const token = typeof req.params?.token === 'string' ? req.params.token : undefined;
+  const tokenKey = token ? `${req.tenant?.id ?? 'unknown'}:${token}` : undefined;
+
+  const ipCheck = paymentIpRateLimiter.peek(ip);
+  const tokenCheck = tokenKey ? paymentTokenRateLimiter.peek(tokenKey) : undefined;
+  if (!ipCheck.allowed || (tokenCheck && !tokenCheck.allowed)) {
+    const retryAfterSeconds = Math.max(ipCheck.retryAfterSeconds, tokenCheck?.retryAfterSeconds ?? 0);
+    res.setHeader('Retry-After', String(retryAfterSeconds));
+    throw new AppError(429, 'too_many_requests', 'Trop de demandes de paiement récentes, réessayez plus tard');
+  }
+
+  paymentIpRateLimiter.record(ip);
+  if (tokenKey) paymentTokenRateLimiter.record(tokenKey);
   next();
 };

@@ -39,6 +39,12 @@ const EXPECTED_POLICY: Record<string, readonly TenantAccessRole[]> = {
   'GET /api/v1/r/:slug/orders': ['waiter', 'cook', 'manager', 'owner'],
   'GET /api/v1/r/:slug/orders/:id': ['waiter', 'cook', 'manager', 'owner'],
   'PATCH /api/v1/r/:slug/orders/:id/status': ['owner', 'manager', 'waiter', 'cook'],
+  // T7 — paiement en caisse
+  'POST /api/v1/r/:slug/orders/track/:token/payments': ['public'],
+  'POST /api/v1/r/:slug/orders/:id/payments': ['waiter', 'manager', 'owner'],
+  'GET /api/v1/r/:slug/orders/:id/payments': ['waiter', 'manager', 'owner'],
+  'PATCH /api/v1/r/:slug/payments/:id/confirm': ['waiter', 'manager', 'owner'],
+  'PATCH /api/v1/r/:slug/payments/:id/cancel': ['waiter', 'manager', 'owner'],
 };
 
 // Clé canonique d'une route du registre, en chemin complet.
