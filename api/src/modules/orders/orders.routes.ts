@@ -14,6 +14,7 @@ import {
   type UpdateOrderStatusInput,
 } from './orders.schemas';
 import {
+  canSeeOrderContact,
   cancelOrderByTrackToken,
   createOrder,
   getOrderByTrackToken,
@@ -86,13 +87,13 @@ defineTenantRoute('get', '/orders/mine', ['authenticated'], async (req, res) => 
 // GET /api/v1/r/:slug/orders — accès : waiter, cook, manager, owner du restaurant (liste paginée)
 defineTenantRoute('get', '/orders', ['waiter', 'cook', 'manager', 'owner'], async (req, res) => {
   const query = parseListOrdersQuery(req.query);
-  const page = await listOrders(req.tenant!, query);
+  const page = await listOrders(req.tenant!, query, canSeeOrderContact(req.member!.role));
   res.json({ orders: page.orders, nextCursor: page.nextCursor });
 });
 
 // GET /api/v1/r/:slug/orders/:id — accès : waiter, cook, manager, owner du restaurant
 defineTenantRoute('get', '/orders/:id', ['waiter', 'cook', 'manager', 'owner'], validateParams(orderIdParamSchema), async (req, res) => {
-  res.json({ order: await getOrderDetail(req.tenant!, String(req.params.id)) });
+  res.json({ order: await getOrderDetail(req.tenant!, String(req.params.id), canSeeOrderContact(req.member!.role)) });
 });
 
 // PATCH /api/v1/r/:slug/orders/:id/status — accès : personnel (règle fine par transition dans le service)

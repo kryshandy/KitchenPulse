@@ -662,6 +662,61 @@ test('annulation client : refusée (409 cannot_cancel) dès que la cuisine a pri
   assert.equal((await staffDetail(a.slug, a.users.owner.token, order.id)).status, 'preparing');
 });
 
+test('coordonnées : waiter/manager/owner voient téléphone et adresse, cook jamais, suivi public jamais, mine oui', async () => {
+  const dish = await mustPublishedDish(a, a.users.owner.token);
+  const contactPhone = '+237691112223';
+  const deliveryAddress = 'Adresse Coordonnées Test';
+  const order = await mustCreateOrder(a, {
+    token: a.users.customer.token,
+    body: takeawayBody(dish.id, {
+      serviceType: 'delivery',
+      contactPhone,
+      deliveryAddress,
+      guestName: 'Client Coordonnées',
+    }),
+  });
+
+  for (const role of ['waiter', 'manager', 'owner'] as const) {
+    const detail = await staffDetail(a.slug, a.users[role].token, order.id);
+    assert.equal(detail.guestName, firstNameFor('A', 'customer'));
+    assert.equal(detail.contactPhone, contactPhone, `${role} doit voir le téléphone`);
+    assert.equal(detail.deliveryAddress, deliveryAddress, `${role} doit voir l'adresse`);
+    assert.ok(!('trackToken' in detail), 'personne ne voit trackToken en vue personnel');
+  }
+
+  const cookDetail = await staffDetail(a.slug, a.users.cook.token, order.id);
+  assert.ok(!('contactPhone' in cookDetail), 'le cook ne doit jamais voir le téléphone');
+  assert.ok(!('deliveryAddress' in cookDetail), 'le cook ne doit jamais voir l’adresse');
+  assert.ok(!JSON.stringify(cookDetail).includes(contactPhone));
+  assert.ok(!JSON.stringify(cookDetail).includes(deliveryAddress));
+
+  const cookList = await request(`/api/v1/r/${a.slug}/orders?limit=100`, { token: a.users.cook.token });
+  assert.equal(cookList.status, 200, JSON.stringify(cookList.body));
+  assert.ok(cookList.body.orders.every((o: any) => !('contactPhone' in o) && !('deliveryAddress' in o)));
+  assert.ok(!JSON.stringify(cookList.body).includes(contactPhone));
+
+  const waiterList = await request(`/api/v1/r/${a.slug}/orders?limit=100`, { token: a.users.waiter.token });
+  const listed = waiterList.body.orders.find((o: any) => o.id === order.id);
+  assert.ok(listed);
+  assert.equal(listed.contactPhone, contactPhone);
+  assert.equal(listed.deliveryAddress, deliveryAddress);
+
+  const track = await request(`/api/v1/r/${a.slug}/orders/track/${order.trackToken}`);
+  assert.equal(track.status, 200, JSON.stringify(track.body));
+  assert.ok(!JSON.stringify(track.body).includes(contactPhone));
+  assert.ok(!JSON.stringify(track.body).includes(deliveryAddress));
+
+  const mine = await request(`/api/v1/r/${a.slug}/orders/mine`, { token: a.users.customer.token });
+  assert.equal(mine.status, 200, JSON.stringify(mine.body));
+  const own = mine.body.orders.find((o: any) => o.id === order.id);
+  assert.ok(own, 'la commande doit figurer dans /mine de son acheteur');
+  assert.equal(own.contactPhone, contactPhone);
+  assert.equal(own.deliveryAddress, deliveryAddress);
+
+  const managerMine = await request(`/api/v1/r/${a.slug}/orders/mine`, { token: a.users.manager.token });
+  assert.ok(!managerMine.body.orders.some((o: any) => o.id === order.id), 'mine ne renvoie que ses propres commandes');
+});
+
 // ---------------------------------------------------------------------------
 // Listes : mine, personnel, pagination, fuites
 // ---------------------------------------------------------------------------

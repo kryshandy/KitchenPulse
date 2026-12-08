@@ -37,7 +37,8 @@ export interface PublicOrderView {
   createdAt: Date;
 }
 
-// Vue personnel / propriétaire de la commande : ni téléphone, ni adresse, ni trackToken.
+// Vue personnel / propriétaire de la commande : jamais de trackToken ; téléphone et adresse
+// seulement pour waiter/manager/owner (et pour le propriétaire via /mine), jamais pour le cook.
 export interface StaffOrderView {
   id: string;
   number: string;
@@ -46,6 +47,8 @@ export interface StaffOrderView {
   totalXaf: number;
   customerId: string | null;
   guestName: string | null;
+  contactPhone?: string | null;
+  deliveryAddress?: string | null;
   tableId: string | null;
   notes: string | null;
   createdAt: Date;
@@ -63,6 +66,8 @@ interface OrderRow {
   track_token: string;
   customer_id: string | null;
   guest_name: string | null;
+  contact_phone: string | null;
+  delivery_address: string | null;
   table_id: string | null;
   notes: string | null;
   created_at: Date;
@@ -79,7 +84,7 @@ interface OrderItemRow {
 }
 
 const ORDER_FIELDS = `id, number, status, service_type, total_xaf, track_token, customer_id, guest_name,
-  table_id, notes, created_at, updated_at, version`;
+  contact_phone, delivery_address, table_id, notes, created_at, updated_at, version`;
 
 const notFound = () => new AppError(404, 'not_found', 'Restaurant introuvable');
 const orderNotFound = () => new AppError(404, 'order_not_found', 'Commande introuvable');
@@ -143,8 +148,8 @@ function toPublicView(row: OrderRow, items: CreatedOrderItemView[]): PublicOrder
   };
 }
 
-function toStaffView(row: OrderRow, items: CreatedOrderItemView[]): StaffOrderView {
-  return {
+function toStaffView(row: OrderRow, items: CreatedOrderItemView[], includeContact: boolean): StaffOrderView {
+  const view: StaffOrderView = {
     id: row.id,
     number: row.number,
     status: row.status,
@@ -159,7 +164,16 @@ function toStaffView(row: OrderRow, items: CreatedOrderItemView[]): StaffOrderVi
     version: row.version,
     items,
   };
+  if (includeContact) {
+    view.contactPhone = row.contact_phone;
+    view.deliveryAddress = row.delivery_address;
+  }
+  return view;
 }
+
+// Le téléphone et l'adresse ne sont visibles que par la salle (waiter, manager, owner).
+export const canSeeOrderContact = (role: LocalRole): boolean =>
+  role === 'waiter' || role === 'manager' || role === 'owner';
 
 // ---------------------------------------------------------------------------
 // Création (public, authentification facultative)
@@ -370,7 +384,7 @@ export async function listMyOrders(tenant: Tenant, userId: string): Promise<Staf
       [tenant.id, userId],
     );
     const views: StaffOrderView[] = [];
-    for (const row of rows) views.push(toStaffView(row, await fetchItems(client, tenant.id, row.id)));
+    for (const row of rows) views.push(toStaffView(row, await fetchItems(client, tenant.id, row.id), true));
     return views;
   });
 }
@@ -383,6 +397,7 @@ export interface ListOrdersPage {
 export async function listOrders(
   tenant: Tenant,
   query: { status?: OrderStatus; limit?: number; cursor?: OrderCursor },
+  includeContact: boolean,
 ): Promise<ListOrdersPage> {
   const limit = query.limit ?? 50;
   return withTenant(tenant.id, async client => {
@@ -417,13 +432,13 @@ export async function listOrders(
         : null;
 
     return {
-      orders: pageRows.map(row => toStaffView(row, [])),
+      orders: pageRows.map(row => toStaffView(row, [], includeContact)),
       nextCursor,
     };
   });
 }
 
-export async function getOrderDetail(tenant: Tenant, orderId: string): Promise<StaffOrderView> {
+export async function getOrderDetail(tenant: Tenant, orderId: string, includeContact: boolean): Promise<StaffOrderView> {
   return withTenant(tenant.id, async client => {
     const { rows } = await client.query<OrderRow>(
       `SELECT ${ORDER_FIELDS} FROM orders
@@ -431,7 +446,7 @@ export async function getOrderDetail(tenant: Tenant, orderId: string): Promise<S
       [tenant.id, orderId],
     );
     if (!rows[0]) throw orderNotFound();
-    return toStaffView(rows[0], await fetchItems(client, tenant.id, rows[0].id));
+    return toStaffView(rows[0], await fetchItems(client, tenant.id, rows[0].id), includeContact);
   });
 }
 
@@ -481,7 +496,7 @@ export async function updateOrderStatus(
       toStatus: targetStatus,
     });
 
-    return toStaffView(updated.rows[0], await fetchItems(client, tenant.id, orderId));
+    return toStaffView(updated.rows[0], await fetchItems(client, tenant.id, orderId), canSeeOrderContact(actorRole));
   });
 }
 
