@@ -177,7 +177,7 @@ async function assertNoEvent(
 function connectClient(token?: string): Promise<Socket> {
   return new Promise((resolve, reject) => {
     const socket = ioClient(baseUrl, {
-      auth: token ? { token } : {},
+      auth: token === undefined ? {} : { token },
       transports: ['websocket'],
       forceNew: true,
       reconnection: false,
@@ -390,8 +390,29 @@ test('restaurant suspendu : join_restaurant refusé même pour son propriétaire
   assert.deepEqual(await joinRestaurant(socket, suspended.slug), { ok: false });
 });
 
-test('jeton invalide à la connexion : traité comme anonyme pour join_restaurant', async () => {
-  const socket = await connectClient('jeton-invalide');
+test('jeton invalide à la connexion : connexion refusée (unauthorized, sans autre détail)', async () => {
+  await assert.rejects(connectClient('jeton-invalide'), (err: unknown) => {
+    assert.ok(err instanceof Error);
+    assert.equal(err.message, 'unauthorized');
+    return true;
+  });
+});
+
+test('jeton expiré à la connexion : connexion refusée (unauthorized, sans autre détail)', async () => {
+  const expiredToken = jwt.sign({ role: 'user' }, config.JWT_ACCESS_SECRET, {
+    subject: a.users.manager.id,
+    expiresIn: -1,
+    algorithm: 'HS256',
+  });
+  await assert.rejects(connectClient(expiredToken), (err: unknown) => {
+    assert.ok(err instanceof Error);
+    assert.equal(err.message, 'unauthorized');
+    return true;
+  });
+});
+
+test('connexion sans jeton : acceptée en anonyme (suivi par jeton de commande uniquement)', async () => {
+  const socket = await connectClient();
   new Collector(socket);
   assert.deepEqual(await joinRestaurant(socket, a.slug), { ok: false });
 });

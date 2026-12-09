@@ -123,27 +123,31 @@ async function findActiveRestaurantId(slug: string): Promise<string | undefined>
 async function authenticateSocket(socket: Socket): Promise<void> {
   const data = socket.data as SocketData;
   const token = socket.handshake.auth?.token;
-  if (typeof token !== 'string' || token.length === 0) return;
+
+  // Sans jeton, la connexion reste anonyme (suivi par jeton de commande uniquement).
+  // Jeton présent mais invalide ou expiré : refus de connexion, sans aucun détail.
+  if (token === undefined) return;
+  if (typeof token !== 'string' || token.length === 0) throw new Error('unauthorized');
 
   let verified: { sub: string; exp?: number };
   try {
     verified = verifyAccessToken(token);
   } catch {
-    return; // authentification facultative : un jeton invalide laisse la connexion anonyme
+    throw new Error('unauthorized');
   }
 
   const { rows } = await pool.query<{ id: string }>(
     'SELECT id FROM users WHERE id = $1 AND is_active AND deleted_at IS NULL',
     [verified.sub],
   );
-  if (!rows[0]) return;
+  if (!rows[0]) throw new Error('unauthorized');
 
   data.userId = verified.sub;
   if (verified.exp !== undefined) {
     const delayMs = verified.exp * 1000 - Date.now();
     if (delayMs <= 0) {
       data.userId = undefined;
-      return;
+      throw new Error('unauthorized');
     }
     data.expiryTimer = setTimeout(() => socket.disconnect(true), Math.min(delayMs, 2_147_483_647));
   }
@@ -244,11 +248,19 @@ export function attachRealtime(httpServer: HttpServer): Server {
     },
   });
 
+  // Authentification à la connexion : jeton absent = anonyme ; jeton présent mais invalide ou
+  // expiré = refus (« unauthorized »), sans autre détail.
+  io.use((socket, next) => {
+    authenticateSocket(socket)
+      .then(() => next())
+      .catch(() => next(new Error('unauthorized')));
+  });
+
   io.on('connection', socket => {
     const data = socket.data as SocketData;
     data.restaurantRoles ??= new Map();
     data.trackAttempts ??= [];
-    data.authPromise = authenticateSocket(socket);
+    data.authPromise = Promise.resolve();
 
     socket.on('join_restaurant', (payload: unknown, ack?: Ack) => {
       if (typeof ack !== 'function') return;
