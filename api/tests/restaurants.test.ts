@@ -4,8 +4,9 @@ import type { AddressInfo } from 'node:net';
 import test from 'node:test';
 import { app } from '../src/app';
 import { config } from '../src/config';
-import { pool } from '../src/db';
+import { pool as appPool } from '../src/db';
 import { runMigrations } from '../src/migrate';
+import { ownerPool } from './helpers';
 
 const server = app.listen(0);
 const base = () => `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -41,7 +42,7 @@ async function registerAccount(email: string): Promise<Account> {
     },
   });
   assert.equal(r.status, 201, JSON.stringify(r.body));
-  const { rows } = await pool.query<{ id: string }>('SELECT id FROM users WHERE email = $1', [email]);
+  const { rows } = await ownerPool.query<{ id: string }>('SELECT id FROM users WHERE email = $1', [email]);
   return { id: rows[0].id, email, token: r.body.accessToken };
 }
 
@@ -49,11 +50,11 @@ test.before(async () => {
   // Garde-fou : on ne vide JAMAIS une autre base que la base de test
   assert.ok(config.DATABASE_URL.includes('_test'), 'les tests doivent tourner sur la base *_test');
   await runMigrations();
-  await pool.query('TRUNCATE users, sessions, restaurants, memberships CASCADE');
+  await ownerPool.query('TRUNCATE users, sessions, restaurants, memberships CASCADE');
   accounts.ownerA = await registerAccount('owner-a@resto.test.cm');
   accounts.ownerB = await registerAccount('owner-b@resto.test.cm');
   accounts.admin = await registerAccount('admin@resto.test.cm');
-  await pool.query('UPDATE users SET platform_role = $1 WHERE id = $2', [
+  await ownerPool.query('UPDATE users SET platform_role = $1 WHERE id = $2', [
     'platform_admin',
     accounts.admin.id,
   ]);
@@ -61,7 +62,8 @@ test.before(async () => {
 
 test.after(async () => {
   server.close();
-  await pool.end();
+  await appPool.end();
+  await ownerPool.end();
 });
 
 test('création : restaurant draft et créateur owner', async () => {
@@ -76,7 +78,7 @@ test('création : restaurant draft et créateur owner', async () => {
   assert.ok(r.body.restaurant.id);
   restaurantA = { id: r.body.restaurant.id, slug: r.body.restaurant.slug };
 
-  const { rows } = await pool.query(
+  const { rows } = await ownerPool.query(
     'SELECT role FROM memberships WHERE restaurant_id = $1 AND user_id = $2',
     [restaurantA.id, accounts.ownerA.id],
   );

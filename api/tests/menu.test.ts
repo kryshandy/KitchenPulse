@@ -1,12 +1,12 @@
 import './setup';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { pool } from '../src/db';
 import type { LocalRole } from '../src/shared/tenant';
 import {
   addMembership,
   createRestaurantWithOwner,
   insertTestUser,
+  ownerPool,
   prepareTestDatabase,
   startTestServer,
   uniqueEmail,
@@ -845,7 +845,7 @@ test('menu public : actif seulement â€” brouillon, suspendu, inconnu ou supprimÃ
     assert.equal(r.body.error, 'not_found');
   }
 
-  await pool.query('UPDATE restaurants SET deleted_at = now() WHERE id = $1', [deletedRestaurant.id]);
+  await ownerPool.query('UPDATE restaurants SET deleted_at = now() WHERE id = $1', [deletedRestaurant.id]);
   const deleted = await request(`/api/v1/r/${deletedRestaurant.slug}/menu`);
   assert.equal(deleted.status, 404, JSON.stringify(deleted.body));
 });

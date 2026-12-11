@@ -3,9 +3,10 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
 import { hashSync } from 'bcryptjs';
+import { Pool } from 'pg';
 import { app } from '../src/app';
 import { config } from '../src/config';
-import { pool } from '../src/db';
+import { pool as appPool } from '../src/db';
 import { signAccessToken } from '../src/modules/auth/tokens';
 import { runMigrations } from '../src/migrate';
 import type { LocalRole } from '../src/shared/tenant';
@@ -39,6 +40,11 @@ export interface TestRestaurant {
   owner: TestUser;
 }
 
+// Fixtures de données : connexion du propriétaire. Les appels d'API utilisent appPool
+// (DATABASE_URL, rôle applicatif kp_app) ; les requêtes SQL de fixture ne contournent
+// pas la RLS dans le code de production, seulement dans les tests.
+export const ownerPool = new Pool({ connectionString: config.MIGRATION_DATABASE_URL, max: 5 });
+
 export function startTestServer() {
   const server = app.listen(0);
   const base = () => `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -64,7 +70,8 @@ export function startTestServer() {
 
   const close = async () => {
     server.close();
-    await pool.end();
+    await appPool.end();
+    await ownerPool.end();
   };
 
   return { request, close };
@@ -74,7 +81,7 @@ export async function prepareTestDatabase(): Promise<void> {
   // Garde-fou : on ne vide JAMAIS une autre base que la base de test.
   assert.ok(config.DATABASE_URL.includes('_test'), 'les tests doivent tourner sur la base *_test');
   await runMigrations();
-  await pool.query('TRUNCATE users, sessions, restaurants, memberships, invitations CASCADE');
+  await ownerPool.query('TRUNCATE users, sessions, restaurants, memberships, invitations CASCADE');
 }
 
 let emailCounter = 0;
@@ -82,7 +89,7 @@ export const uniqueEmail = (prefix: string) =>
   `${prefix}-${process.pid}-${++emailCounter}-${randomUUID().slice(0, 8)}@test.cm`;
 
 export async function issueToken(userId: string): Promise<string> {
-  const { rows } = await pool.query<{ platform_role: string }>(
+  const { rows } = await ownerPool.query<{ platform_role: string }>(
     'SELECT platform_role FROM users WHERE id = $1',
     [userId],
   );
@@ -91,7 +98,7 @@ export async function issueToken(userId: string): Promise<string> {
 }
 
 export async function promoteToPlatformAdmin(userId: string): Promise<string> {
-  await pool.query('UPDATE users SET platform_role = $1 WHERE id = $2', ['platform_admin', userId]);
+  await ownerPool.query('UPDATE users SET platform_role = $1 WHERE id = $2', ['platform_admin', userId]);
   return issueToken(userId);
 }
 
@@ -110,7 +117,7 @@ export async function createUser(
     },
   });
   assert.equal(response.status, 201, JSON.stringify(response.body));
-  const { rows } = await pool.query<{ id: string }>('SELECT id FROM users WHERE email = $1', [email]);
+  const { rows } = await ownerPool.query<{ id: string }>('SELECT id FROM users WHERE email = $1', [email]);
   const token = options.platformAdmin ? await promoteToPlatformAdmin(rows[0].id) : await issueToken(rows[0].id);
   return { id: rows[0].id, email, token };
 }
@@ -124,7 +131,7 @@ export async function insertTestUser(
   email: string,
   options: { firstName?: string; lastName?: string; platformAdmin?: boolean } = {},
 ): Promise<TestUser> {
-  const { rows } = await pool.query<{ id: string }>(
+  const { rows } = await ownerPool.query<{ id: string }>(
     `INSERT INTO users (email, password_hash, first_name, last_name, platform_role)
      VALUES ($1, $2, $3, $4, $5)
      RETURNING id`,
@@ -140,7 +147,7 @@ export async function insertTestUser(
 }
 
 export async function addMembership(restaurantId: string, userId: string, role: LocalRole): Promise<void> {
-  await pool.query('INSERT INTO memberships (restaurant_id, user_id, role) VALUES ($1, $2, $3)', [
+  await ownerPool.query('INSERT INTO memberships (restaurant_id, user_id, role) VALUES ($1, $2, $3)', [
     restaurantId,
     userId,
     role,
@@ -165,7 +172,7 @@ export async function createRestaurantWithOwner(
     owner,
   };
   if (status !== 'draft') {
-    await pool.query('UPDATE restaurants SET status = $1 WHERE id = $2', [status, restaurant.id]);
+    await ownerPool.query('UPDATE restaurants SET status = $1 WHERE id = $2', [status, restaurant.id]);
   }
   return restaurant;
 }

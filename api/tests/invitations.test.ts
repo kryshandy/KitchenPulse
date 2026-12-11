@@ -2,11 +2,11 @@ import './setup';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import test from 'node:test';
-import { pool } from '../src/db';
 import { hashToken } from '../src/modules/auth/tokens';
 import {
   createRestaurantWithOwner,
   createUser,
+  ownerPool,
   prepareTestDatabase,
   startTestServer,
   uniqueEmail,
@@ -51,7 +51,7 @@ test.before(async () => {
   replayGuest = await createUser(request, uniqueEmail('t2-invite-replay'));
   newcomer = await createUser(request, uniqueEmail('t2-invite-newcomer'));
   restaurant = await createRestaurantWithOwner(request, owner, 'invitations-rest', 'active');
-  await pool.query('INSERT INTO memberships (restaurant_id, user_id, role) VALUES ($1, $2, $3)', [
+  await ownerPool.query('INSERT INTO memberships (restaurant_id, user_id, role) VALUES ($1, $2, $3)', [
     restaurant.id,
     manager.id,
     'manager',
@@ -65,7 +65,7 @@ test('création : code clair renvoyé une seule fois, base ne stocke que le hash
   assert.equal(code.length, 43);
   assert.match(code, /^[A-Za-z0-9_-]+$/);
 
-  const { rows } = await pool.query<{ token_hash: string; role: string; used_at: Date | null }>(
+  const { rows } = await ownerPool.query<{ token_hash: string; role: string; used_at: Date | null }>(
     'SELECT token_hash, role, used_at FROM invitations WHERE token_hash = $1',
     [hashToken(code)],
   );
@@ -123,7 +123,7 @@ test('acceptation : déjà membre = 409 sans consommer la seconde invitation', a
   assert.equal(duplicate.status, 409);
   assert.equal(duplicate.body.error, 'already_member');
 
-  const { rows } = await pool.query<{ used_at: Date | null }>(
+  const { rows } = await ownerPool.query<{ used_at: Date | null }>(
     'SELECT used_at FROM invitations WHERE token_hash = $1',
     [hashToken(secondCode)],
   );
@@ -132,7 +132,7 @@ test('acceptation : déjà membre = 409 sans consommer la seconde invitation', a
 
 test('invitation expirée, révoquée ou inconnue refusée', async () => {
   const expired = await invite(owner, 'cook');
-  await pool.query('UPDATE invitations SET expires_at = now() - interval \'1 second\' WHERE token_hash = $1', [
+  await ownerPool.query('UPDATE invitations SET expires_at = now() - interval \'1 second\' WHERE token_hash = $1', [
     hashToken(expired),
   ]);
   const expiredResult = await accept(expired, newcomer);
@@ -140,7 +140,7 @@ test('invitation expirée, révoquée ou inconnue refusée', async () => {
   assert.equal(expiredResult.body.error, 'invitation_expired');
 
   const revoked = await invite(owner, 'cook');
-  await pool.query('UPDATE invitations SET revoked_at = now() WHERE token_hash = $1', [hashToken(revoked)]);
+  await ownerPool.query('UPDATE invitations SET revoked_at = now() WHERE token_hash = $1', [hashToken(revoked)]);
   const revokedResult = await accept(revoked, newcomer);
   assert.equal(revokedResult.status, 409);
   assert.equal(revokedResult.body.error, 'invitation_revoked');
@@ -157,7 +157,7 @@ test('double usage simultané : un seul succès', async () => {
   const statuses = [first.status, second.status].sort();
   assert.deepEqual(statuses, [201, 409]);
 
-  const { rows } = await pool.query<{ count: string }>(
+  const { rows } = await ownerPool.query<{ count: string }>(
     `SELECT count(*)::text AS count
        FROM memberships
       WHERE restaurant_id = $1 AND role = 'cook' AND user_id IN ($2, $3)`,

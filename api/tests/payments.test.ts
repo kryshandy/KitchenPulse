@@ -1,13 +1,13 @@
 import './setup';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { pool } from '../src/db';
 import { resetOrderRateLimitersForTests } from '../src/shared/rateLimit';
 import type { LocalRole } from '../src/shared/tenant';
 import {
   addMembership,
   createRestaurantWithOwner,
   insertTestUser,
+  ownerPool,
   prepareTestDatabase,
   startTestServer,
   uniqueEmail,
@@ -60,7 +60,7 @@ test.before(async () => {
       await addMembership(restaurant.id, restaurant.users[role].id, role);
     }
   }
-  await pool.query('UPDATE restaurants SET offers_takeaway = true, offers_delivery = true WHERE id = ANY($1)', [
+  await ownerPool.query('UPDATE restaurants SET offers_takeaway = true, offers_delivery = true WHERE id = ANY($1)', [
     [a.id, b.id],
   ]);
 });
@@ -169,11 +169,11 @@ async function orderStatus(restaurant: AnyRestaurant, token: string, orderId: st
 async function countPayments(restaurantId: string, orderId: string, status?: string): Promise<number> {
   const { rows } =
     status === undefined
-      ? await pool.query<{ count: string }>(
+      ? await ownerPool.query<{ count: string }>(
           'SELECT count(*)::text AS count FROM payments WHERE restaurant_id = $1 AND order_id = $2 AND deleted_at IS NULL',
           [restaurantId, orderId],
         )
-      : await pool.query<{ count: string }>(
+      : await ownerPool.query<{ count: string }>(
           'SELECT count(*)::text AS count FROM payments WHERE restaurant_id = $1 AND order_id = $2 AND status = $3 AND deleted_at IS NULL',
           [restaurantId, orderId, status],
         );
@@ -195,7 +195,7 @@ test('paiement public : pending créé par jeton de suivi, montant = total serve
   assert.equal(payment.paidAt, null);
   assert.ok(!('idempotencyKey' in payment));
 
-  const { rows } = await pool.query<{ amount_xaf: number; idempotency_key: string }>(
+  const { rows } = await ownerPool.query<{ amount_xaf: number; idempotency_key: string }>(
     'SELECT amount_xaf, idempotency_key FROM payments WHERE id = $1',
     [payment.id],
   );
@@ -595,7 +595,7 @@ test('confirmation avec commande served : elle passe à closed, historique avec 
   assert.equal(r.body.payment.status, 'succeeded');
   assert.equal(await orderStatus(a, a.users.owner.token, order.id), 'closed');
 
-  const history = await pool.query<{ from_status: string; to_status: string; actor_user_id: string }>(
+  const history = await ownerPool.query<{ from_status: string; to_status: string; actor_user_id: string }>(
     `SELECT from_status, to_status, actor_user_id FROM order_status_history
       WHERE restaurant_id = $1 AND order_id = $2 AND to_status = 'closed' ORDER BY created_at DESC LIMIT 1`,
     [a.id, order.id],
@@ -629,7 +629,7 @@ test('montants : amount_xaf = total_xaf pour tout paiement créé', async () => 
   const second = await mustPayableOrder();
   await mustPaymentStaff(a, second.id, a.users.waiter.token);
 
-  const { rows } = await pool.query<{ mismatches: string }>(
+  const { rows } = await ownerPool.query<{ mismatches: string }>(
     `SELECT count(*)::text AS mismatches
        FROM payments p JOIN orders o ON o.restaurant_id = p.restaurant_id AND o.id = p.order_id
       WHERE p.restaurant_id = $1 AND p.deleted_at IS NULL AND p.amount_xaf <> o.total_xaf`,
@@ -642,7 +642,7 @@ test('confirmation : montant devenu incohérent = 409 amount_mismatch, paiement 
   const order = await mustPayableOrder();
   const payment = await mustPaymentPublic(order);
 
-  await pool.query('UPDATE orders SET total_xaf = total_xaf + 1 WHERE id = $1', [order.id]);
+  await ownerPool.query('UPDATE orders SET total_xaf = total_xaf + 1 WHERE id = $1', [order.id]);
   const r = await confirm(a, a.users.owner.token, payment.id);
   assert.equal(r.status, 409, JSON.stringify(r.body));
   assert.equal(r.body.error, 'amount_mismatch');
@@ -726,7 +726,7 @@ test('suivi public : aucune donnée personnelle ni de paiement interne', async (
     guestName: 'NomSecretPaiement',
   });
   const payment = await mustPaymentPublic(order);
-  const { rows } = await pool.query<{ idempotency_key: string }>(
+  const { rows } = await ownerPool.query<{ idempotency_key: string }>(
     'SELECT idempotency_key FROM payments WHERE id = $1',
     [payment.id],
   );
@@ -795,7 +795,7 @@ test('sortie sync_outbox : création et confirmation dans la transaction', async
   const order = await mustPayableOrder();
   const payment = await mustPaymentPublic(order);
 
-  const created = await pool.query<{ operation: string; payload: any }>(
+  const created = await ownerPool.query<{ operation: string; payload: any }>(
     `SELECT operation, payload FROM sync_outbox
       WHERE restaurant_id = $1 AND entity = 'payment' AND entity_id = $2`,
     [a.id, payment.id],
@@ -805,7 +805,7 @@ test('sortie sync_outbox : création et confirmation dans la transaction', async
   assert.equal(created.rows[0].payload.amountXaf, order.totalXaf);
 
   assert.equal((await confirm(a, a.users.waiter.token, payment.id)).status, 200);
-  const ops = await pool.query<{ operation: string }>(
+  const ops = await ownerPool.query<{ operation: string }>(
     `SELECT operation FROM sync_outbox
       WHERE restaurant_id = $1 AND entity = 'payment' AND entity_id = $2 ORDER BY id`,
     [a.id, payment.id],
@@ -816,10 +816,10 @@ test('sortie sync_outbox : création et confirmation dans la transaction', async
 test('sortie sync_outbox : rien après un échec (amount_mismatch)', async () => {
   const order = await mustPayableOrder();
   const payment = await mustPaymentPublic(order);
-  await pool.query('UPDATE orders SET total_xaf = total_xaf + 5 WHERE id = $1', [order.id]);
+  await ownerPool.query('UPDATE orders SET total_xaf = total_xaf + 5 WHERE id = $1', [order.id]);
 
   const countOutbox = async () => {
-    const { rows } = await pool.query<{ count: string }>(
+    const { rows } = await ownerPool.query<{ count: string }>(
       "SELECT count(*)::text AS count FROM sync_outbox WHERE restaurant_id = $1 AND entity = 'payment'",
       [a.id],
     );

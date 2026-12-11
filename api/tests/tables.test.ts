@@ -1,12 +1,12 @@
 import './setup';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { pool } from '../src/db';
 import type { LocalRole } from '../src/shared/tenant';
 import {
   addMembership,
   createRestaurantWithOwner,
   insertTestUser,
+  ownerPool,
   prepareTestDatabase,
   startTestServer,
   uniqueEmail,
@@ -82,7 +82,7 @@ async function listTables(restaurant: FixtureRestaurant, token: string): Promise
 }
 
 async function insertOrderSql(restaurantId: string, tableId: string, status: string): Promise<string> {
-  const { rows } = await pool.query<{ id: string }>(
+  const { rows } = await ownerPool.query<{ id: string }>(
     `INSERT INTO orders (restaurant_id, number, service_type, table_id, status, total_xaf)
      VALUES ($1, $2, 'dine_in', $3, $4::order_status, 0)
      RETURNING id`,
@@ -257,7 +257,7 @@ test('tables : validation stricte (bornes, décimales, champs inconnus, PATCH vi
 
 test('tables : maximum 200 tables par restaurant (422 too_many_tables)', async () => {
   const limited = await createRestaurantWithOwner(request, outsider, 'tables-limit', 'draft');
-  await pool.query(
+  await ownerPool.query(
     `INSERT INTO dining_tables (restaurant_id, number, capacity)
      SELECT $1, gs, 2 FROM generate_series(1, 199) AS gs`,
     [limited.id],
@@ -336,7 +336,7 @@ test('tables : suppression refusée (409) s’il existe une commande ouverte, ac
   assert.equal(refused.body.error, 'table_has_open_orders');
   assert.ok((await listTables(a, a.users.owner.token)).some(t => t.id === table.id));
 
-  await pool.query("UPDATE orders SET status = 'closed' WHERE id = $1", [orderId]);
+  await ownerPool.query("UPDATE orders SET status = 'closed' WHERE id = $1", [orderId]);
   const accepted = await request(`/api/v1/r/${a.slug}/tables/${table.id}`, {
     method: 'DELETE',
     token: a.users.manager.token,

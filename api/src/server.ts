@@ -1,14 +1,25 @@
 import { createServer } from 'node:http';
 import { app } from './app';
 import { config } from './config';
-import { pool } from './db';
+import { checkDatabaseRoleSafety, pool } from './db';
 import { attachRealtime, closeRealtime } from './realtime/realtime';
 
 const httpServer = createServer(app);
-attachRealtime(httpServer);
 
-httpServer.listen(config.PORT, () => {
-  console.log(`KitchenPulse API → http://localhost:${config.PORT}`);
+async function start(): Promise<void> {
+  // Garde de démarrage avant d'accepter le moindre trafic.
+  await checkDatabaseRoleSafety();
+  attachRealtime(httpServer);
+  httpServer.listen(config.PORT, () => {
+    console.log(`KitchenPulse API → http://localhost:${config.PORT}`);
+  });
+}
+
+void start().catch(async (err: unknown) => {
+  const message = err instanceof Error ? err.message : String(err);
+  console.error('Démarrage refusé :', message);
+  await pool.end().catch(() => undefined);
+  process.exit(1);
 });
 
 let shuttingDown = false;

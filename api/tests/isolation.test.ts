@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
-import { pool } from '../src/db';
 import { resetOrderRateLimitersForTests } from '../src/shared/rateLimit';
 import {
   LOCAL_ROLES,
@@ -16,6 +15,7 @@ import {
   addMembership,
   createRestaurantWithOwner,
   insertTestUser,
+  ownerPool,
   prepareTestDatabase,
   startTestServer,
   uniqueEmail,
@@ -668,7 +668,7 @@ test('join : adhésion customer libre, puis toujours aucun accès personnel', as
   const members = await request(`/api/v1/r/${a.slug}/members`, { token: candidate.token });
   assert.equal(members.status, 403, JSON.stringify(members.body));
 
-  await pool.query('DELETE FROM memberships WHERE restaurant_id = $1 AND user_id = $2', [a.id, candidate.id]);
+  await ownerPool.query('DELETE FROM memberships WHERE restaurant_id = $1 AND user_id = $2', [a.id, candidate.id]);
   const afterRemoval = await request(`/api/v1/r/${a.slug}/members`, { token: candidate.token });
   assert.equal(afterRemoval.status, 403, JSON.stringify(afterRemoval.body));
 });

@@ -1,10 +1,10 @@
 import './setup';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { pool } from '../src/db';
 import {
   createRestaurantWithOwner,
   createUser,
+  ownerPool,
   prepareTestDatabase,
   startTestServer,
   uniqueEmail,
@@ -45,7 +45,7 @@ test.before(async () => {
     [manager2, 'manager'],
     [staff, 'waiter'],
   ] as const) {
-    await pool.query('INSERT INTO memberships (restaurant_id, user_id, role) VALUES ($1, $2, $3)', [
+    await ownerPool.query('INSERT INTO memberships (restaurant_id, user_id, role) VALUES ($1, $2, $3)', [
       restaurantA.id,
       user.id,
       role,

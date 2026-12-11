@@ -1,7 +1,6 @@
 import './setup';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { pool } from '../src/db';
 import {
   SlidingWindowRateLimiter,
   resetOrderRateLimitersForTests,
@@ -13,6 +12,7 @@ import {
   addMembership,
   createRestaurantWithOwner,
   insertTestUser,
+  ownerPool,
   prepareTestDatabase,
   startTestServer,
   uniqueEmail,
@@ -62,8 +62,8 @@ async function makeRoleUsers(label: string): Promise<RoleUsers> {
 
 test.before(async () => {
   // Nettoyage préventif : une panne injectée d'un run précédent ne doit jamais survivre à un échec.
-  await pool.query('DROP TRIGGER IF EXISTS kp_test_fail_order_history_trg ON order_status_history');
-  await pool.query('DROP FUNCTION IF EXISTS kp_test_fail_order_history_fn()');
+  await ownerPool.query('DROP TRIGGER IF EXISTS kp_test_fail_order_history_trg ON order_status_history');
+  await ownerPool.query('DROP FUNCTION IF EXISTS kp_test_fail_order_history_fn()');
   await prepareTestDatabase();
   const aUsers = await makeRoleUsers('A');
   const bUsers = await makeRoleUsers('B');
@@ -77,7 +77,7 @@ test.before(async () => {
     }
   }
   // La création impose dine_in seul par défaut : A et B proposeront aussi emporter et livraison.
-  await pool.query('UPDATE restaurants SET offers_takeaway = true, offers_delivery = true WHERE id = ANY($1)', [
+  await ownerPool.query('UPDATE restaurants SET offers_takeaway = true, offers_delivery = true WHERE id = ANY($1)', [
     [a.id, b.id],
   ]);
   draft = await createRestaurantWithOwner(request, a.users.owner, 'orders-draft-a', 'draft');
@@ -139,7 +139,7 @@ async function mustTable(restaurant: AnyRestaurant, token: string): Promise<any>
 
 // Assertion SQL systématique : total_xaf = SUM(line_total_xaf) pour la commande créée.
 async function assertOrderTotalSql(orderId: string): Promise<void> {
-  const { rows } = await pool.query<{ total_xaf: number; lines_sum: string }>(
+  const { rows } = await ownerPool.query<{ total_xaf: number; lines_sum: string }>(
     `SELECT o.total_xaf, COALESCE(SUM(oi.line_total_xaf), 0)::text AS lines_sum
        FROM orders o
        LEFT JOIN order_items oi ON oi.restaurant_id = o.restaurant_id AND oi.order_id = o.id
@@ -187,7 +187,7 @@ async function patchStatus(slug: string, token: string, orderId: string, status:
 }
 
 async function insertOrderAtStatusSql(restaurant: AnyRestaurant, status: string): Promise<string> {
-  const { rows } = await pool.query<{ id: string }>(
+  const { rows } = await ownerPool.query<{ id: string }>(
     `INSERT INTO orders (restaurant_id, number, service_type, guest_name, contact_phone, status, total_xaf)
      VALUES ($1, $2, 'takeaway', 'État SQL', '+237690000001', $3::order_status, 0)
      RETURNING id`,
@@ -261,7 +261,7 @@ test('commandes : dine_in via jeton de table, sans téléphone exigé', async ()
   const order = await mustCreateOrder(a, { body: dineInBody(table, dish.id) });
   assert.equal(order.serviceType, 'dine_in');
 
-  const { rows } = await pool.query<{ table_id: string; customer_id: string | null }>(
+  const { rows } = await ownerPool.query<{ table_id: string; customer_id: string | null }>(
     'SELECT table_id, customer_id FROM orders WHERE id = $1',
     [order.id],
   );
@@ -280,7 +280,7 @@ test('commandes : delivery avec adresse, téléphone normalisé comme à l’ins
   });
   assert.equal(order.serviceType, 'delivery');
 
-  const { rows } = await pool.query<{ contact_phone: string; delivery_address: string }>(
+  const { rows } = await ownerPool.query<{ contact_phone: string; delivery_address: string }>(
     'SELECT contact_phone, delivery_address FROM orders WHERE id = $1',
     [order.id],
   );
@@ -294,7 +294,7 @@ test('commandes : utilisateur connecté rattaché (customer_id et prénom, sans 
 
   const order = await mustCreateOrder(a, { token: a.users.customer.token, body: withoutGuestName });
 
-  const { rows } = await pool.query<{ customer_id: string; guest_name: string }>(
+  const { rows } = await ownerPool.query<{ customer_id: string; guest_name: string }>(
     'SELECT customer_id, guest_name FROM orders WHERE id = $1',
     [order.id],
   );
@@ -467,7 +467,7 @@ test('disponibilité : plat supprimé refusé (422 dish_unavailable)', async () 
 
 test('modes : mode non proposé = 422 service_not_offered, mode proposé accepté', async () => {
   const limited = await createRestaurantWithOwner(request, a.users.owner, 'orders-modes-a', 'active');
-  await pool.query(
+  await ownerPool.query(
     'UPDATE restaurants SET offers_dine_in = false, offers_takeaway = false, offers_delivery = true WHERE id = $1',
     [limited.id],
   );
@@ -510,7 +510,7 @@ test('restaurant brouillon : création de commande = 404 (anonyme et membre)', a
 test('restaurant suspendu : création de commande = 404', async () => {
   const restaurant = await createRestaurantWithOwner(request, a.users.owner, 'orders-susp-a', 'active');
   const dish = await mustPublishedDish(restaurant, a.users.owner.token);
-  await pool.query("UPDATE restaurants SET status = 'suspended' WHERE id = $1", [restaurant.id]);
+  await ownerPool.query("UPDATE restaurants SET status = 'suspended' WHERE id = $1", [restaurant.id]);
 
   const anonymous = await request(`/api/v1/r/${restaurant.slug}/orders`, {
     method: 'POST',
@@ -765,10 +765,10 @@ test('liste du personnel : filtre status, pagination par curseur, ordre récent 
   const pageRestaurant = await createRestaurantWithOwner(request, a.users.owner, 'orders-page-a', 'active');
   const ids: string[] = [];
   for (let i = 0; i < 3; i++) ids.push(await insertOrderAtStatusSql(pageRestaurant, 'received'));
-  await pool.query('UPDATE orders SET created_at = $2 WHERE id = $1', [ids[0], '2026-01-01T10:00:00Z']);
-  await pool.query('UPDATE orders SET created_at = $2 WHERE id = $1', [ids[1], '2026-01-01T11:00:00Z']);
-  await pool.query('UPDATE orders SET created_at = $2 WHERE id = $1', [ids[2], '2026-01-01T12:00:00Z']);
-  await pool.query("UPDATE orders SET status = 'preparing' WHERE id = $1", [ids[1]]);
+  await ownerPool.query('UPDATE orders SET created_at = $2 WHERE id = $1', [ids[0], '2026-01-01T10:00:00Z']);
+  await ownerPool.query('UPDATE orders SET created_at = $2 WHERE id = $1', [ids[1], '2026-01-01T11:00:00Z']);
+  await ownerPool.query('UPDATE orders SET created_at = $2 WHERE id = $1', [ids[2], '2026-01-01T12:00:00Z']);
+  await ownerPool.query("UPDATE orders SET status = 'preparing' WHERE id = $1", [ids[1]]);
   const token = a.users.owner.token;
 
   const firstPage = await request(`/api/v1/r/${pageRestaurant.slug}/orders?status=received&limit=1`, { token });
@@ -940,7 +940,7 @@ test('concurrence : deux PATCH simultanés vers le même statut — un seul réu
   );
 
   assert.equal((await staffDetail(a.slug, a.users.owner.token, order.id)).status, 'preparing');
-  const { rows } = await pool.query<{ count: string }>(
+  const { rows } = await ownerPool.query<{ count: string }>(
     `SELECT count(*)::text AS count FROM order_status_history
       WHERE restaurant_id = $1 AND order_id = $2 AND from_status = 'received' AND to_status = 'preparing'`,
     [a.id, order.id],
@@ -1031,7 +1031,7 @@ test('transaction : un plat indisponible au milieu ne laisse ni commande, ni lig
   });
 
   const countForA = async (tableSql: string) => {
-    const { rows } = await pool.query<{ count: string }>(tableSql, [a.id]);
+    const { rows } = await ownerPool.query<{ count: string }>(tableSql, [a.id]);
     return Number(rows[0].count);
   };
   const before = {
@@ -1068,14 +1068,14 @@ test('transaction (panne injectée) : une exception au milieu laisse tout inchan
   assert.match(a.id, /^[0-9a-f-]{36}$/);
   const dish = await mustPublishedDish(a, a.users.owner.token, { name: 'Plat panne injectée' });
 
-  await pool.query(`
+  await ownerPool.query(`
     CREATE OR REPLACE FUNCTION kp_test_fail_order_history_fn() RETURNS trigger AS $fn$
     BEGIN
       RAISE EXCEPTION 'panne injectee pour test d atomicite';
     END;
     $fn$ LANGUAGE plpgsql`);
-  await pool.query('DROP TRIGGER IF EXISTS kp_test_fail_order_history_trg ON order_status_history');
-  await pool.query(`
+  await ownerPool.query('DROP TRIGGER IF EXISTS kp_test_fail_order_history_trg ON order_status_history');
+  await ownerPool.query(`
     CREATE TRIGGER kp_test_fail_order_history_trg
     BEFORE INSERT ON order_status_history
     FOR EACH ROW WHEN (NEW.restaurant_id = '${a.id}'::uuid)
@@ -1083,10 +1083,10 @@ test('transaction (panne injectée) : une exception au milieu laisse tout inchan
 
   const snapshot = async () => {
     const count = async (sql: string): Promise<number> => {
-      const { rows } = await pool.query<{ count: string }>(sql, [a.id]);
+      const { rows } = await ownerPool.query<{ count: string }>(sql, [a.id]);
       return Number(rows[0].count);
     };
-    const { rows: counterRows } = await pool.query<{ last_number: number }>(
+    const { rows: counterRows } = await ownerPool.query<{ last_number: number }>(
       'SELECT COALESCE((SELECT last_number FROM order_counters WHERE restaurant_id = $1), 0) AS last_number',
       [a.id],
     );
@@ -1107,8 +1107,8 @@ test('transaction (panne injectée) : une exception au milieu laisse tout inchan
     assert.ok(!JSON.stringify(r.body).includes('panne'), 'aucun détail interne ne doit fuiter');
     assert.deepEqual(await snapshot(), before);
   } finally {
-    await pool.query('DROP TRIGGER IF EXISTS kp_test_fail_order_history_trg ON order_status_history');
-    await pool.query('DROP FUNCTION IF EXISTS kp_test_fail_order_history_fn()');
+    await ownerPool.query('DROP TRIGGER IF EXISTS kp_test_fail_order_history_trg ON order_status_history');
+    await ownerPool.query('DROP FUNCTION IF EXISTS kp_test_fail_order_history_fn()');
   }
 
   // Le déclencheur retiré, la même création réussit.
@@ -1119,7 +1119,7 @@ test('journal et synchronisation : historique et outbox créés dans la transact
   const dish = await mustPublishedDish(a, a.users.owner.token);
   const order = await mustCreateOrder(a, { token: a.users.customer.token, body: takeawayBody(dish.id) });
 
-  const historyAfterCreate = await pool.query<{ from_status: string | null; to_status: string; actor_user_id: string | null }>(
+  const historyAfterCreate = await ownerPool.query<{ from_status: string | null; to_status: string; actor_user_id: string | null }>(
     `SELECT from_status, to_status, actor_user_id FROM order_status_history
       WHERE restaurant_id = $1 AND order_id = $2`,
     [a.id, order.id],
@@ -1128,7 +1128,7 @@ test('journal et synchronisation : historique et outbox créés dans la transact
     { from_status: null, to_status: 'received', actor_user_id: a.users.customer.id },
   ]);
 
-  const outboxAfterCreate = await pool.query<{ operation: string; entity: string; payload: any }>(
+  const outboxAfterCreate = await ownerPool.query<{ operation: string; entity: string; payload: any }>(
     `SELECT operation, entity, payload FROM sync_outbox
       WHERE restaurant_id = $1 AND entity_id = $2`,
     [a.id, order.id],
@@ -1145,7 +1145,7 @@ test('journal et synchronisation : historique et outbox créés dans la transact
   const cancelled = await request(`/api/v1/r/${a.slug}/orders/track/${guestOrder.trackToken}/cancel`, { method: 'POST' });
   assert.equal(cancelled.status, 200, JSON.stringify(cancelled.body));
 
-  const transitions = await pool.query<{ from_status: string; to_status: string; actor_user_id: string | null }>(
+  const transitions = await ownerPool.query<{ from_status: string; to_status: string; actor_user_id: string | null }>(
     `SELECT from_status, to_status, actor_user_id FROM order_status_history
       WHERE restaurant_id = $1 AND order_id = $2 AND from_status IS NOT NULL`,
     [a.id, order.id],
@@ -1154,14 +1154,14 @@ test('journal et synchronisation : historique et outbox créés dans la transact
     { from_status: 'received', to_status: 'preparing', actor_user_id: a.users.cook.id },
   ]);
 
-  const cancelHistory = await pool.query<{ actor_user_id: string | null }>(
+  const cancelHistory = await ownerPool.query<{ actor_user_id: string | null }>(
     `SELECT actor_user_id FROM order_status_history
       WHERE restaurant_id = $1 AND order_id = $2 AND to_status = 'cancelled'`,
     [a.id, guestOrder.id],
   );
   assert.deepEqual(cancelHistory.rows, [{ actor_user_id: null }]);
 
-  const outboxOps = await pool.query<{ operation: string }>(
+  const outboxOps = await ownerPool.query<{ operation: string }>(
     `SELECT operation FROM sync_outbox WHERE restaurant_id = $1 AND entity_id = $2 ORDER BY id`,
     [a.id, order.id],
   );

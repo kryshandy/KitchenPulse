@@ -1,11 +1,11 @@
 import './setup';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { pool } from '../src/db';
 import { tenantRoutes, withTenant } from '../src/shared/tenant';
 import {
   createRestaurantWithOwner,
   createUser,
+  ownerPool,
   prepareTestDatabase,
   startTestServer,
   uniqueEmail,
@@ -105,7 +105,7 @@ test('withTenant : réglage local présent dans la transaction, absent après', 
     );
     inside = rows[0].value ?? undefined;
   });
-  const { rows } = await pool.query<{ value: string | null }>(
+  const { rows } = await ownerPool.query<{ value: string | null }>(
     "SELECT current_setting('app.restaurant_id', true) AS value",
   );
   assert.equal(inside, activeA.id);

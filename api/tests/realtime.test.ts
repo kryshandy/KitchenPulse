@@ -7,7 +7,7 @@ import jwt from 'jsonwebtoken';
 import { io as ioClient, type Socket } from 'socket.io-client';
 import { app } from '../src/app';
 import { config } from '../src/config';
-import { pool } from '../src/db';
+import { pool as appPool } from '../src/db';
 import { attachRealtime, closeRealtime, isRealtimeOriginAllowed } from '../src/realtime/realtime';
 import { resetOrderRateLimitersForTests } from '../src/shared/rateLimit';
 import type { LocalRole } from '../src/shared/tenant';
@@ -15,6 +15,7 @@ import {
   addMembership,
   createRestaurantWithOwner,
   insertTestUser,
+  ownerPool,
   prepareTestDatabase,
   uniqueEmail,
   type TestRestaurant,
@@ -67,8 +68,8 @@ test.before(async () => {
   baseUrl = `http://127.0.0.1:${(httpServer.address() as AddressInfo).port}`;
 
   await prepareTestDatabase();
-  await pool.query('DROP TRIGGER IF EXISTS kp_test_fail_order_history_trg ON order_status_history');
-  await pool.query('DROP FUNCTION IF EXISTS kp_test_fail_order_history_fn()');
+  await ownerPool.query('DROP TRIGGER IF EXISTS kp_test_fail_order_history_trg ON order_status_history');
+  await ownerPool.query('DROP FUNCTION IF EXISTS kp_test_fail_order_history_fn()');
 
   const aUsers = await makeRoleUsers('A');
   const bUsers = await makeRoleUsers('B');
@@ -81,7 +82,7 @@ test.before(async () => {
       await addMembership(restaurant.id, restaurant.users[role].id, role);
     }
   }
-  await pool.query('UPDATE restaurants SET offers_takeaway = true, offers_delivery = true WHERE id = ANY($1)', [
+  await ownerPool.query('UPDATE restaurants SET offers_takeaway = true, offers_delivery = true WHERE id = ANY($1)', [
     [a.id, b.id],
   ]);
 
@@ -104,7 +105,8 @@ test.after(async () => {
   clients.clear();
   await closeRealtime();
   await new Promise<void>(resolve => httpServer.close(() => resolve()));
-  await pool.end();
+  await appPool.end();
+  await ownerPool.end();
 });
 
 // Petit client HTTP local (même forme que helpers.request, sans le serveur d'Express nu).
@@ -619,14 +621,14 @@ test('aucun événement quand la transaction échoue (panne injectée sur l’hi
 
   const dish = await mustDish(a);
   assert.match(a.id, /^[0-9a-f-]{36}$/);
-  await pool.query(`
+  await ownerPool.query(`
     CREATE OR REPLACE FUNCTION kp_test_fail_order_history_fn() RETURNS trigger AS $fn$
     BEGIN
       RAISE EXCEPTION 'panne injectee pour test temps reel';
     END;
     $fn$ LANGUAGE plpgsql`);
-  await pool.query('DROP TRIGGER IF EXISTS kp_test_fail_order_history_trg ON order_status_history');
-  await pool.query(`
+  await ownerPool.query('DROP TRIGGER IF EXISTS kp_test_fail_order_history_trg ON order_status_history');
+  await ownerPool.query(`
     CREATE TRIGGER kp_test_fail_order_history_trg
     BEFORE INSERT ON order_status_history
     FOR EACH ROW WHEN (NEW.restaurant_id = '${a.id}'::uuid)
@@ -646,8 +648,8 @@ test('aucun événement quand la transaction échoue (panne injectée sur l’hi
     await sleep(450);
     assert.equal(collected.matching('order:new', () => true).length, 0);
   } finally {
-    await pool.query('DROP TRIGGER IF EXISTS kp_test_fail_order_history_trg ON order_status_history');
-    await pool.query('DROP FUNCTION IF EXISTS kp_test_fail_order_history_fn()');
+    await ownerPool.query('DROP TRIGGER IF EXISTS kp_test_fail_order_history_trg ON order_status_history');
+    await ownerPool.query('DROP FUNCTION IF EXISTS kp_test_fail_order_history_fn()');
   }
 
   const order = await mustOrder(a, dish.id);
