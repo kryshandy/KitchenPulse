@@ -1,5 +1,6 @@
 import type { PoolClient } from 'pg';
 import { AppError } from '../../shared/errors';
+import { imageUrlForKey } from '../../shared/uploads';
 import { withTenant, type LocalRole, type Tenant } from '../../shared/tenant';
 import type {
   CreateCategoryInput,
@@ -25,6 +26,7 @@ export interface DishView {
   description: string | null;
   priceXaf: number;
   imageKey: string | null;
+  imageUrl: string | null;
   prepMinutes: number | null;
   isAvailable: boolean;
   isPublished: boolean;
@@ -42,6 +44,7 @@ export interface PublicDishView {
   description: string | null;
   priceXaf: number;
   imageKey: string | null;
+  imageUrl: string | null;
   prepMinutes: number | null;
 }
 
@@ -103,6 +106,7 @@ function toDishView(row: DishRow): DishView {
     description: row.description,
     priceXaf: row.price_xaf,
     imageKey: row.image_key,
+    imageUrl: imageUrlForKey(row.image_key),
     prepMinutes: row.prep_minutes,
     isAvailable: row.is_available,
     isPublished: row.is_published,
@@ -396,6 +400,7 @@ export async function getPublicMenu(tenant: Tenant): Promise<PublicMenuCategory[
         description: row.description,
         priceXaf: row.price_xaf,
         imageKey: row.image_key,
+        imageUrl: imageUrlForKey(row.image_key),
         prepMinutes: row.prep_minutes,
       });
     }

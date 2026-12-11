@@ -1,3 +1,5 @@
+import { raw } from 'express';
+import { config } from '../../config';
 import { AppError } from '../../shared/errors';
 import { defineTenantRoute } from '../../shared/tenant';
 import { validateBody, validateParams } from '../../shared/validate';
@@ -25,6 +27,7 @@ import {
   updateCategory,
   updateDish,
 } from './menu.service';
+import { deleteDishImage, putDishImage } from './menu.image.service';
 
 // Le filtre éventuel de la liste des plats passe par zod comme le reste des entrées.
 function parseListDishesQuery(query: unknown): { categoryId?: string } {
@@ -107,6 +110,42 @@ defineTenantRoute('delete', '/dishes/:id', ['owner', 'manager'], validateParams(
   const dish = await deleteDish(req.tenant!.id, String(req.params.id));
   res.json({ dish });
 });
+
+const imageRaw = raw({
+  type: ['image/jpeg', 'image/png', 'image/webp'],
+  limit: config.MAX_IMAGE_BYTES,
+});
+
+// PUT /api/v1/r/:slug/dishes/:id/image — owner/manager, corps binaire, type + signature vérifiés
+defineTenantRoute(
+  'put',
+  '/dishes/:id/image',
+  ['owner', 'manager'],
+  validateParams(dishIdParamSchema),
+  imageRaw,
+  async (req, res) => {
+    const body = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+    const image = await putDishImage(
+      req.tenant!.id,
+      String(req.params.id),
+      req.get('content-type'),
+      body,
+    );
+    res.json(image);
+  },
+);
+
+// DELETE /api/v1/r/:slug/dishes/:id/image — owner/manager
+defineTenantRoute(
+  'delete',
+  '/dishes/:id/image',
+  ['owner', 'manager'],
+  validateParams(dishIdParamSchema),
+  async (req, res) => {
+    await deleteDishImage(req.tenant!.id, String(req.params.id));
+    res.sendStatus(204);
+  },
+);
 
 // GET /api/v1/r/:slug/menu — accès : public, restaurant actif uniquement
 defineTenantRoute('get', '/menu', ['public'], async (req, res) => {

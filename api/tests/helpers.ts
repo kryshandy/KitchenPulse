@@ -50,14 +50,15 @@ export function startTestServer() {
   const base = () => `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 
   const request: RequestFn = async (path, opts = {}) => {
-    const headers: Record<string, string> = { 'content-type': 'application/json' };
+    const isRawBuffer = Buffer.isBuffer(opts.body);
+    const headers: Record<string, string> = { 'content-type': isRawBuffer ? 'image/jpeg' : 'application/json' };
     if (opts.token) headers.authorization = `Bearer ${opts.token}`;
     if (opts.cookie) headers.cookie = opts.cookie;
     Object.assign(headers, opts.headers ?? {});
     const res = await fetch(base() + path, {
       method: opts.method ?? 'GET',
       headers,
-      body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
+      body: opts.body === undefined ? undefined : isRawBuffer ? new Uint8Array(opts.body as Buffer) : JSON.stringify(opts.body),
     });
     const text = await res.text();
     return {

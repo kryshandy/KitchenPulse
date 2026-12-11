@@ -24,6 +24,8 @@ const EXPECTED_POLICY: Record<string, readonly TenantAccessRole[]> = {
   'GET /api/v1/r/:slug/dishes': ['owner', 'manager', 'cook', 'waiter'],
   'POST /api/v1/r/:slug/dishes': ['owner', 'manager'],
   'PATCH /api/v1/r/:slug/dishes/:id': ['owner', 'manager', 'cook'],
+  'PUT /api/v1/r/:slug/dishes/:id/image': ['owner', 'manager'],
+  'DELETE /api/v1/r/:slug/dishes/:id/image': ['owner', 'manager'],
   'DELETE /api/v1/r/:slug/dishes/:id': ['owner', 'manager'],
   'GET /api/v1/r/:slug/menu': ['public'],
   // T5 — tables et QR codes

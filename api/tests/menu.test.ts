@@ -815,10 +815,11 @@ test('menu public : champs exacts, aucune donnée interne exposée', async () =>
   const foundDish = foundCategory.dishes.find((d: any) => d.id === dish.id);
   assert.ok(foundDish);
   assert.deepEqual(Object.keys(foundDish).sort(), [
-    'categoryId', 'description', 'id', 'imageKey', 'name', 'prepMinutes', 'priceXaf',
+    'categoryId', 'description', 'id', 'imageKey', 'imageUrl', 'name', 'prepMinutes', 'priceXaf',
   ]);
   assert.equal(foundDish.priceXaf, 1234);
   assert.equal(foundDish.imageKey, 'plats/champs-exacts.jpg');
+  assert.equal(foundDish.imageUrl, '/uploads/plats/champs-exacts.jpg');
 
   const serialized = JSON.stringify(r.body);
   for (const forbidden of ['restaurant_id', '"version"', 'deleted_at', 'isPublished', 'isAvailable', a.id]) {

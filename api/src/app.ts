@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 import express, { type Express, type RequestHandler } from 'express';
 import helmet from 'helmet';
 import { pool } from './db';
@@ -17,9 +18,10 @@ import {
 } from './modules/restaurants/restaurants.routes';
 import { config } from './config';
 import { corsMiddleware } from './shared/cors';
-import { errorHandler, notFound } from './shared/errors';
+import { AppError, errorHandler, notFound } from './shared/errors';
 import { logger, requestLogger } from './shared/logger';
 import { tenantRouter } from './shared/tenant';
+import { safeStaticUploadPath } from './shared/uploads';
 
 export interface CreateAppOptions {
   cookieSecure?: boolean;
@@ -72,6 +74,27 @@ export function createApp(options: CreateAppOptions = {}): Express {
   app.use('/api/v1/r/:slug', tenantRouter);
   app.use('/api/v1/invitations', invitationsRouter);
   app.use('/api/v1/platform/restaurants', platformRestaurantsRouter);
+
+  // Fichiers générés pour les plats : segments stricts, aucune traversée, cache immuable.
+  app.get('/uploads/:restaurantId/dishes/:file', async (req, res) => {
+    const restaurantId = String(req.params.restaurantId ?? '');
+    const file = String(req.params.file ?? '');
+    const absolutePath = safeStaticUploadPath(restaurantId, file);
+    if (!absolutePath) throw new AppError(404, 'not_found', 'Fichier introuvable');
+
+    let contents: Buffer;
+    try {
+      contents = await readFile(absolutePath);
+    } catch {
+      throw new AppError(404, 'not_found', 'Fichier introuvable');
+    }
+
+    const contentType = file.endsWith('.png') ? 'image/png' : file.endsWith('.webp') ? 'image/webp' : 'image/jpeg';
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+    res.setHeader('Content-Type', contentType);
+    res.send(contents);
+  });
 
   options.registerRoutes?.(app);
 

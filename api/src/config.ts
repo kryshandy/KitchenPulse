@@ -16,6 +16,9 @@ const schema = z.object({
   COOKIE_SECURE: z.enum(['true', 'false']).default('false').transform(v => v === 'true'),
   // Nombre de reverse proxies de confiance ; 0 par défaut (X-Forwarded-For ignoré).
   TRUST_PROXY: z.coerce.number().int().min(0).default(0),
+  // Photos des plats : stockage local, taille maximale en octets.
+  UPLOAD_DIR: z.string().trim().min(1).default('data/uploads'),
+  MAX_IMAGE_BYTES: z.coerce.number().int().positive().default(5 * 1024 * 1024),
   // Origines CORS supplémentaires pour Socket.io (liste séparée par des virgules, jamais « * »).
   CORS_ORIGINS: z
     .string()

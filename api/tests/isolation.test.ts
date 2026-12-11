@@ -171,6 +171,18 @@ async function buildExample(route: TenantRouteDefinition, slug: string, targetUs
       const dishId = await createDish();
       return { path: `${base}/dishes/${dishId}`, body: { isAvailable: true }, success: 200 };
     }
+    case 'PUT /dishes/:id/image': {
+      const dishId = await createDish();
+      return {
+        path: `${base}/dishes/${dishId}/image`,
+        body: Buffer.from([0xff, 0xd8, 0xff]),
+        success: 200,
+      };
+    }
+    case 'DELETE /dishes/:id/image': {
+      const dishId = await createDish();
+      return { path: `${base}/dishes/${dishId}/image`, body: undefined, success: 204 };
+    }
     case 'DELETE /dishes/:id': {
       const dishId = await createDish();
       return { path: `${base}/dishes/${dishId}`, body: undefined, success: 200 };
