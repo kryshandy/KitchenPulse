@@ -85,9 +85,9 @@ export function resetOrderRateLimitersForTests(): void {
 }
 
 // 20 commandes par IP et 10 minutes, 10 par jeton de table et 10 minutes.
-// L'adresse IP vient de la connexion socket, jamais d'un en-tête X-Forwarded-For.
+// L'adresse IP vient de req.ip ; Express n'honore X-Forwarded-For que selon TRUST_PROXY.
 export const limitOrderCreation: RequestHandler = (req, res, next) => {
-  const ip = req.socket.remoteAddress ?? 'unknown';
+  const ip = req.ip ?? 'unknown';
   const tableToken = typeof req.body?.tableToken === 'string' ? (req.body.tableToken as string) : undefined;
   const tableKey = tableToken ? `${req.tenant?.id ?? 'unknown'}:${tableToken}` : undefined;
 
@@ -106,7 +106,7 @@ export const limitOrderCreation: RequestHandler = (req, res, next) => {
 
 // Paiements publics par jeton de suivi : 20 par IP et 5 par jeton, par fenêtre de 10 minutes.
 export const limitPaymentCreation: RequestHandler = (req, res, next) => {
-  const ip = req.socket.remoteAddress ?? 'unknown';
+  const ip = req.ip ?? 'unknown';
   const token = typeof req.params?.token === 'string' ? req.params.token : undefined;
   const tokenKey = token ? `${req.tenant?.id ?? 'unknown'}:${token}` : undefined;
 
@@ -120,5 +120,61 @@ export const limitPaymentCreation: RequestHandler = (req, res, next) => {
 
   paymentIpRateLimiter.record(ip);
   if (tokenKey) paymentTokenRateLimiter.record(tokenKey);
+  next();
+};
+
+// ---------------------------------------------------------------------------
+// Authentification : limitation des tentatives, horloge injectable pour tests.
+// ---------------------------------------------------------------------------
+
+const FIFTEEN_MINUTES_MS = 15 * 60 * 1000;
+const ONE_HOUR_MS = 60 * 60 * 1000;
+
+let authClock: () => number = Date.now;
+
+export const loginIpRateLimiter = new SlidingWindowRateLimiter(10, FIFTEEN_MINUTES_MS, () => authClock());
+// Seuls les échecs sont enregistrés ; identifiant inconnu et mot de passe faux comptent pareil.
+export const loginFailureRateLimiter = new SlidingWindowRateLimiter(5, FIFTEEN_MINUTES_MS, () => authClock());
+export const registerIpRateLimiter = new SlidingWindowRateLimiter(10, ONE_HOUR_MS, () => authClock());
+export const refreshIpRateLimiter = new SlidingWindowRateLimiter(30, FIFTEEN_MINUTES_MS, () => authClock());
+
+export function setAuthRateLimitClockForTests(now: (() => number) | null): void {
+  authClock = now ?? Date.now;
+}
+
+export function resetAuthRateLimitersForTests(): void {
+  loginIpRateLimiter.reset();
+  loginFailureRateLimiter.reset();
+  registerIpRateLimiter.reset();
+  refreshIpRateLimiter.reset();
+}
+
+export function requestIp(req: { ip?: string }): string {
+  return req.ip ?? 'unknown';
+}
+
+export function identifierKey(identifier: string): string {
+  return identifier.trim().toLowerCase();
+}
+
+export function throwTooManyRequests(res: { setHeader(name: string, value: string): unknown }, retryAfterSeconds: number): never {
+  const retryAfter = Math.max(1, retryAfterSeconds);
+  res.setHeader('Retry-After', String(retryAfter));
+  throw new AppError(429, 'too_many_requests', 'Trop de tentatives récentes, réessayez plus tard');
+}
+
+export const limitRegister: RequestHandler = (req, res, next) => {
+  const key = requestIp(req);
+  const check = registerIpRateLimiter.peek(key);
+  if (!check.allowed) throwTooManyRequests(res, check.retryAfterSeconds);
+  registerIpRateLimiter.record(key);
+  next();
+};
+
+export const limitRefresh: RequestHandler = (req, res, next) => {
+  const key = requestIp(req);
+  const check = refreshIpRateLimiter.peek(key);
+  if (!check.allowed) throwTooManyRequests(res, check.retryAfterSeconds);
+  refreshIpRateLimiter.record(key);
   next();
 };

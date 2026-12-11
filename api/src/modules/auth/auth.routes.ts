@@ -1,6 +1,16 @@
 import { Router, type Response } from 'express';
 import { config } from '../../config';
 import { authenticate } from '../../shared/auth';
+import { AppError } from '../../shared/errors';
+import {
+  identifierKey,
+  limitRefresh,
+  limitRegister,
+  loginFailureRateLimiter,
+  loginIpRateLimiter,
+  requestIp,
+  throwTooManyRequests,
+} from '../../shared/rateLimit';
 import { validateBody } from '../../shared/validate';
 import { loginSchema, registerSchema, type LoginInput, type RegisterInput } from './auth.schemas';
 import { getUser, loginUser, logoutSession, refreshSession, registerUser, type SessionResult } from './auth.service';
@@ -31,16 +41,40 @@ function sendSession(res: Response, s: SessionResult, status = 200): void {
   res.status(status).json({ user: s.user, accessToken: s.accessToken, expiresIn: s.expiresIn });
 }
 
-authRouter.post('/register', validateBody(registerSchema), async (req, res) => {
+authRouter.post('/register', limitRegister, validateBody(registerSchema), async (req, res) => {
   sendSession(res, await registerUser(req.body as RegisterInput, req.get('user-agent')), 201);
 });
 
 authRouter.post('/login', validateBody(loginSchema), async (req, res) => {
   const { identifier, password } = req.body as LoginInput;
-  sendSession(res, await loginUser(identifier, password, req.get('user-agent')));
+  const ip = requestIp(req);
+  const idKey = identifierKey(identifier);
+
+  const ipCheck = loginIpRateLimiter.peek(ip);
+  const failureCheck = loginFailureRateLimiter.peek(idKey);
+  if (!ipCheck.allowed || !failureCheck.allowed) {
+    const retryAfterSeconds = Math.max(
+      ipCheck.allowed ? 0 : ipCheck.retryAfterSeconds,
+      failureCheck.allowed ? 0 : failureCheck.retryAfterSeconds,
+    );
+    throwTooManyRequests(res, retryAfterSeconds);
+  }
+
+  loginIpRateLimiter.record(ip);
+  let session: SessionResult;
+  try {
+    session = await loginUser(identifier, password, req.get('user-agent'));
+  } catch (err) {
+    if (err instanceof AppError && err.status === 401 && err.code === 'invalid_credentials') {
+      // Un identifiant inconnu et un mot de passe faux incrémentent pareil, sans révéler lequel.
+      loginFailureRateLimiter.record(idKey);
+    }
+    throw err;
+  }
+  sendSession(res, session);
 });
 
-authRouter.post('/refresh', async (req, res) => {
+authRouter.post('/refresh', limitRefresh, async (req, res) => {
   sendSession(res, await refreshSession(readCookie(req.headers.cookie, COOKIE), req.get('user-agent')));
 });
 

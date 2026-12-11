@@ -1103,7 +1103,11 @@ test('transaction (panne injectée) : une exception au milieu laisse tout inchan
     const before = await snapshot();
     const r = await request(`/api/v1/r/${a.slug}/orders`, { method: 'POST', body: takeawayBody(dish.id) });
     assert.equal(r.status, 500, JSON.stringify(r.body));
-    assert.deepEqual(r.body, { error: 'internal_error' });
+    assert.equal(r.body.error, 'internal_error');
+    assert.deepEqual(Object.keys(r.body).sort(), ['error', 'requestId']);
+    assert.equal(typeof r.body.requestId, 'string');
+    assert.match(r.body.requestId, /^[0-9a-f-]{36}$/);
+    assert.equal(r.headers['x-request-id'], r.body.requestId);
     assert.ok(!JSON.stringify(r.body).includes('panne'), 'aucun détail interne ne doit fuiter');
     assert.deepEqual(await snapshot(), before);
   } finally {

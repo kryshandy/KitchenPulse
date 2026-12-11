@@ -7,6 +7,7 @@ declare global {
   namespace Express {
     interface Request {
       user?: { id: string; platformRole: string };
+      requestId?: string;
     }
   }
 }

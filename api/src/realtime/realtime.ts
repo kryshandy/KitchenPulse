@@ -70,8 +70,10 @@ export function revokeRestaurantMembership(userId: string, restaurantId: string)
 // ---------------------------------------------------------------------------
 
 function isPrivateHostname(hostname: string): boolean {
-  if (hostname === 'localhost' || hostname === '::1') return true;
-  const parts = hostname.split('.');
+  const lower = hostname.toLowerCase();
+  const unbracketed = lower.startsWith('[') && lower.endsWith(']') ? lower.slice(1, -1) : lower;
+  if (unbracketed === 'localhost' || unbracketed === '::1') return true;
+  const parts = unbracketed.split('.');
   if (parts.length !== 4 || parts.some(part => !/^\d+$/.test(part))) return false;
   const [a, b] = parts.map(Number);
   if (a === 127) return true; // plage loopback, équivalent localhost
@@ -83,6 +85,7 @@ function isPrivateHostname(hostname: string): boolean {
 
 export function isRealtimeOriginAllowed(origin: string | undefined): boolean {
   if (origin === undefined) return true;
+  if (origin === '*') return false;
   if (config.CORS_ORIGINS.includes(origin)) return true;
   try {
     return isPrivateHostname(new URL(origin).hostname);
