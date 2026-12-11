@@ -21,6 +21,7 @@ import {
   getOrderByTrackToken,
   getOrderDetail,
   listMyOrders,
+  listOrderBoard,
   listOrders,
   updateOrderStatus,
 } from './orders.service';
@@ -93,6 +94,11 @@ defineTenantRoute('get', '/orders', ['waiter', 'cook', 'manager', 'owner'], asyn
   const query = parseListOrdersQuery(req.query);
   const page = await listOrders(req.tenant!, query, canSeeOrderContact(req.member!.role));
   res.json({ orders: page.orders, nextCursor: page.nextCursor });
+});
+
+// GET /api/v1/r/:slug/orders/board — tableau cuisine/service, commandes en cours, 100 max
+defineTenantRoute('get', '/orders/board', ['cook', 'waiter', 'manager', 'owner'], async (req, res) => {
+  res.json({ orders: await listOrderBoard(req.tenant!, canSeeOrderContact(req.member!.role)) });
 });
 
 // GET /api/v1/r/:slug/orders/:id — accès : waiter, cook, manager, owner du restaurant

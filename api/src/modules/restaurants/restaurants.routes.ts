@@ -5,12 +5,14 @@ import { defineTenantRoute } from '../../shared/tenant';
 import { validateBody, validateQuery } from '../../shared/validate';
 import {
   createRestaurantSchema,
+  platformRestaurantListQuerySchema,
   publicRestaurantDirectoryQuerySchema,
   restaurantPatchSchema,
   slugParamSchema,
   updateRestaurantStatusSchema,
   uuidParamSchema,
   type CreateRestaurantInput,
+  type PlatformRestaurantListQuery,
   type PublicRestaurantDirectoryQuery,
   type RestaurantPatchInput,
   type UpdateRestaurantStatusInput,
@@ -20,6 +22,7 @@ import {
   getPublicRestaurant,
   getRestaurantSelf,
   listMyRestaurants,
+  listPlatformRestaurants,
   listPublicDirectory,
   patchRestaurant,
   updateRestaurantStatus,
@@ -81,6 +84,18 @@ defineTenantRoute('patch', '/', ['owner', 'manager'], validateBody(restaurantPat
   const restaurant = await patchRestaurant(req.tenant!.id, req.body as RestaurantPatchInput);
   res.json({ restaurant });
 });
+
+// GET /api/v1/platform/restaurants — administration plateforme, vérification avant activation
+platformRestaurantsRouter.get(
+  '/',
+  authenticate,
+  requirePlatformAdmin,
+  validateQuery(platformRestaurantListQuerySchema),
+  async (req, res) => {
+    const query = req.query as unknown as PlatformRestaurantListQuery;
+    res.json(await listPlatformRestaurants(query));
+  },
+);
 
 // PATCH /api/v1/platform/restaurants/:id/status — accès : admin plateforme
 platformRestaurantsRouter.patch(

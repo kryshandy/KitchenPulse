@@ -67,6 +67,12 @@ export const publicRestaurantDirectoryQuerySchema = z.strictObject({
   offset: z.coerce.number().int().min(0).default(0),
 });
 
+export const platformRestaurantListQuerySchema = z.strictObject({
+  status: restaurantStatusFilterSchema.optional(),
+  limit: z.coerce.number().int().min(1).max(50).default(50),
+  offset: z.coerce.number().int().min(0).default(0),
+});
+
 // Les paramètres d'URL passent aussi par zod : une valeur invalide ne doit pas révéler d'existence
 export const slugParamSchema = z
   .string()
@@ -81,3 +87,4 @@ export type RestaurantStatus = UpdateRestaurantStatusInput['status'];
 export type RestaurantTheme = z.infer<typeof restaurantThemeSchema>;
 export type RestaurantPatchInput = z.infer<typeof restaurantPatchSchema>;
 export type PublicRestaurantDirectoryQuery = z.infer<typeof publicRestaurantDirectoryQuerySchema>;
+export type PlatformRestaurantListQuery = z.infer<typeof platformRestaurantListQuerySchema>;

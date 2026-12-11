@@ -89,6 +89,106 @@ export async function updateRestaurantStatus(id: string, status: RestaurantStatu
 }
 
 // ---------------------------------------------------------------------------
+// Administration plateforme
+// ---------------------------------------------------------------------------
+
+export interface PlatformRestaurantOwner {
+  firstName: string;
+  lastName: string;
+  email: string | null;
+  phone: string | null;
+}
+
+export interface PlatformRestaurantItem {
+  slug: string;
+  name: string;
+  city: string | null;
+  status: RestaurantStatus;
+  createdAt: Date;
+  owner: PlatformRestaurantOwner | null;
+}
+
+export async function listPlatformRestaurants(query: {
+  status?: RestaurantStatus;
+  limit?: number;
+  offset?: number;
+}): Promise<{ items: PlatformRestaurantItem[]; total: number }> {
+  const conditions = ['r.deleted_at IS NULL'];
+  const values: unknown[] = [];
+  if (query.status) {
+    values.push(query.status);
+    conditions.push(`r.status = $${values.length}`);
+  }
+  const where = conditions.join(' AND ');
+  const limit = query.limit ?? 50;
+  const offset = query.offset ?? 0;
+
+  const count = await pool.query<{ count: string }>(
+    `SELECT count(*)::text AS count FROM restaurants r WHERE ${where}`,
+    values,
+  );
+  const total = Number(count.rows[0]?.count ?? 0);
+
+  const listValues = [...values, limit, offset];
+  const limitParam = listValues.length - 1;
+  const offsetParam = listValues.length;
+  const { rows } = await pool.query<{
+    slug: string;
+    name: string;
+    city: string | null;
+    status: RestaurantStatus;
+    created_at: Date;
+    owner_first_name: string | null;
+    owner_last_name: string | null;
+    owner_email: string | null;
+    owner_phone: string | null;
+  }>(
+    `SELECT r.slug, r.name, r.city, r.status, r.created_at,
+            owner_user.first_name AS owner_first_name,
+            owner_user.last_name AS owner_last_name,
+            owner_user.email AS owner_email,
+            owner_user.phone AS owner_phone
+       FROM restaurants r
+       LEFT JOIN LATERAL (
+         SELECT u.first_name, u.last_name, u.email, u.phone
+           FROM memberships m
+           JOIN users u ON u.id = m.user_id
+          WHERE m.restaurant_id = r.id
+            AND m.role = 'owner'
+            AND m.is_active
+            AND m.deleted_at IS NULL
+            AND u.deleted_at IS NULL
+          ORDER BY m.created_at, u.id
+          LIMIT 1
+       ) owner_user ON true
+      WHERE ${where}
+      ORDER BY r.created_at DESC, r.id DESC
+      LIMIT $${limitParam} OFFSET $${offsetParam}`,
+    listValues,
+  );
+
+  return {
+    items: rows.map(row => ({
+      slug: row.slug,
+      name: row.name,
+      city: row.city,
+      status: row.status,
+      createdAt: row.created_at,
+      owner:
+        row.owner_first_name === null
+          ? null
+          : {
+              firstName: row.owner_first_name,
+              lastName: row.owner_last_name ?? '',
+              email: row.owner_email,
+              phone: row.owner_phone,
+            },
+    })),
+    total,
+  };
+}
+
+// ---------------------------------------------------------------------------
 // Annuaire public, identité restaurant, mise à jour par owner/manager
 // ---------------------------------------------------------------------------
 

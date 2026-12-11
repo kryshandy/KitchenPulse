@@ -59,6 +59,7 @@ export interface StaffOrderView {
   contactPhone?: string | null;
   deliveryAddress?: string | null;
   tableId: string | null;
+  tableNumber: number | null;
   notes: string | null;
   createdAt: Date;
   updatedAt: Date;
@@ -78,6 +79,7 @@ interface OrderRow {
   contact_phone: string | null;
   delivery_address: string | null;
   table_id: string | null;
+  table_number?: number | null;
   notes: string | null;
   created_at: Date;
   updated_at: Date;
@@ -95,6 +97,14 @@ interface OrderItemRow {
 
 const ORDER_FIELDS = `id, number, status, service_type, total_xaf, track_token, customer_id, guest_name,
   contact_phone, delivery_address, table_id, notes, created_at, updated_at, version`;
+
+// Numéro de table pour les commandes dine_in ; nul pour takeaway/delivery.
+const ORDER_FIELDS_WITH_TABLE = `${ORDER_FIELDS},
+  CASE WHEN orders.service_type = 'dine_in'
+    THEN (SELECT dt.number FROM dining_tables dt
+           WHERE dt.restaurant_id = orders.restaurant_id AND dt.id = orders.table_id)
+    ELSE NULL
+  END AS table_number`;
 
 // Statut de paiement dérivé des paiements, sans jamais exposer d'identifiant de paiement en public.
 const PAYMENT_STATUS_EXPR = `CASE
@@ -175,6 +185,7 @@ function toStaffView(row: OrderRow, items: CreatedOrderItemView[], includeContac
     customerId: row.customer_id,
     guestName: row.guest_name,
     tableId: row.table_id,
+    tableNumber: row.service_type === 'dine_in' ? (row.table_number ?? null) : null,
     notes: row.notes,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -355,7 +366,7 @@ export async function getOrderByTrackToken(tenant: Tenant, token: string): Promi
   if (tenant.status !== 'active') throw notFound();
   return withTenant(tenant.id, async client => {
     const { rows } = await client.query<OrderRow>(
-      `SELECT ${ORDER_FIELDS}, ${PAYMENT_STATUS_EXPR} FROM orders
+      `SELECT ${ORDER_FIELDS_WITH_TABLE}, ${PAYMENT_STATUS_EXPR} FROM orders
         WHERE restaurant_id = $1 AND track_token = $2 AND deleted_at IS NULL`,
       [tenant.id, token],
     );
@@ -371,7 +382,7 @@ export async function cancelOrderByTrackToken(
   if (tenant.status !== 'active') throw notFound();
   return withTenant(tenant.id, async client => {
     const { rows } = await client.query<OrderRow>(
-      `SELECT ${ORDER_FIELDS}, ${PAYMENT_STATUS_EXPR} FROM orders
+      `SELECT ${ORDER_FIELDS_WITH_TABLE}, ${PAYMENT_STATUS_EXPR} FROM orders
         WHERE restaurant_id = $1 AND track_token = $2 AND deleted_at IS NULL
           FOR UPDATE`,
       [tenant.id, token],
@@ -413,10 +424,60 @@ export async function cancelOrderByTrackToken(
 // Commandes de l'utilisateur et listes du personnel
 // ---------------------------------------------------------------------------
 
+export interface OrderBoardItem {
+  id: string;
+  number: string;
+  status: OrderStatus;
+  serviceType: string;
+  tableNumber: number | null;
+  guestName: string | null;
+  notes: string | null;
+  createdAt: Date;
+  items: Array<{ name: string; quantity: number }>;
+  contactPhone?: string | null;
+  deliveryAddress?: string | null;
+}
+
+export async function listOrderBoard(tenant: Tenant, includeContact: boolean): Promise<OrderBoardItem[]> {
+  return withTenant(tenant.id, async client => {
+    const { rows } = await client.query<OrderRow>(
+      `SELECT ${ORDER_FIELDS_WITH_TABLE} FROM orders
+        WHERE restaurant_id = $1
+          AND status IN ('received', 'preparing', 'ready', 'served')
+          AND deleted_at IS NULL
+        ORDER BY created_at ASC, id ASC
+        LIMIT 100`,
+      [tenant.id],
+    );
+
+    const views: OrderBoardItem[] = [];
+    for (const row of rows) {
+      const fullItems = await fetchItems(client, tenant.id, row.id);
+      const view: OrderBoardItem = {
+        id: row.id,
+        number: row.number,
+        status: row.status,
+        serviceType: row.service_type,
+        tableNumber: row.service_type === 'dine_in' ? (row.table_number ?? null) : null,
+        guestName: row.guest_name,
+        notes: row.notes,
+        createdAt: row.created_at,
+        items: fullItems.map(item => ({ name: item.name, quantity: item.quantity })),
+      };
+      if (includeContact) {
+        view.contactPhone = row.contact_phone;
+        view.deliveryAddress = row.delivery_address;
+      }
+      views.push(view);
+    }
+    return views;
+  });
+}
+
 export async function listMyOrders(tenant: Tenant, userId: string): Promise<StaffOrderView[]> {
   return withTenant(tenant.id, async client => {
     const { rows } = await client.query<OrderRow>(
-      `SELECT ${ORDER_FIELDS} FROM orders
+      `SELECT ${ORDER_FIELDS_WITH_TABLE} FROM orders
         WHERE restaurant_id = $1 AND customer_id = $2 AND deleted_at IS NULL
         ORDER BY created_at DESC, id DESC`,
       [tenant.id, userId],
@@ -452,7 +513,7 @@ export async function listOrders(
     values.push(limit + 1);
 
     const { rows } = await client.query<OrderRow>(
-      `SELECT ${ORDER_FIELDS} FROM orders
+      `SELECT ${ORDER_FIELDS_WITH_TABLE} FROM orders
         WHERE ${conditions.join('\n          AND ')}
         ORDER BY created_at DESC, id DESC
         LIMIT $${values.length}`,
@@ -479,7 +540,7 @@ export async function listOrders(
 export async function getOrderDetail(tenant: Tenant, orderId: string, includeContact: boolean): Promise<StaffOrderView> {
   return withTenant(tenant.id, async client => {
     const { rows } = await client.query<OrderRow>(
-      `SELECT ${ORDER_FIELDS} FROM orders
+      `SELECT ${ORDER_FIELDS_WITH_TABLE} FROM orders
         WHERE restaurant_id = $1 AND id = $2 AND deleted_at IS NULL`,
       [tenant.id, orderId],
     );
