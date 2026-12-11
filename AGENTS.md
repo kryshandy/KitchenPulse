@@ -16,9 +16,22 @@ Documents de référence : `KitchenPulse_Audit_et_Plan_de_Refonte` et `Addendum1
 - PostgreSQL dans Docker : conteneur `kp-postgres`, port **5433** sur la machine. API sur le port **3002**.
 - Base de développement `kitchenpulse`, base de test `kitchenpulse_test` (les tests ne tournent QUE dessus).
 - Commandes (dans `api/`) : `npm run dev`, `npm run typecheck`, `npm test`, `npm run migrate`.
-  Migrer la base de test : `$env:NODE_ENV="test"; npm run migrate; Remove-Item Env:NODE_ENV`.
+  Migrer la base de test : `npm test`, qui appelle `runMigrations`
+  (les connexions test sont lues dans `TEST_APP_DATABASE_URL` et `TEST_DATABASE_URL`).
 - Les versions de TypeScript, zod, Express sont très récentes : en cas de doute sur une API,
   lire les types dans `node_modules` plutôt que de deviner.
+
+### Connexions PostgreSQL
+- `DATABASE_URL` : connexion de l'application, utilisée par `src/db.ts` ; le rôle runtime est `kp_app`.
+- `MIGRATION_DATABASE_URL` : connexion du propriétaire des tables, facultative (par défaut `DATABASE_URL`),
+  utilisée **uniquement** par `src/migrate.ts`. Les migrations restent append-only.
+- `APP_DB_PASSWORD` : mot de passe facultatif appliqué à `kp_app` à la fin des migrations avec
+  `ALTER ROLE kp_app WITH LOGIN PASSWORD <valeur échappée par client.escapeLiteral>` ; jamais journalisé.
+- En test (`NODE_ENV=test`) : `DATABASE_URL` vient de `TEST_APP_DATABASE_URL`, `MIGRATION_DATABASE_URL`
+  vient de `TEST_DATABASE_URL`. `TEST_APP_DATABASE_URL` est obligatoire ; aucun repli silencieux
+  sur le propriétaire. `TEST_DATABASE_URL` fournit la connexion propriétaire de test.
+- Dans `tests/helpers.ts`, les fixtures de données utilisent `ownerPool` (propriétaire) ; les appels
+  d'API utilisent `appPool` (`DATABASE_URL`, `kp_app`). La suite complète tourne sous `kp_app`.
 
 ## Architecture (décisions déjà prises, ne pas les remettre en cause)
 - **Un compte global** (`users`) + une **adhésion par restaurant** (`memberships`, rôle local :
@@ -32,7 +45,7 @@ tous sauf le `platform_admin` ; slug inconnu ou supprimé → 404 ; non-membre d
 `requireRole(...)`.
 - Toute table propre à un restaurant porte `restaurant_id` ; les références entre tables utilisent des
   **clés étrangères composites** `(restaurant_id, id)`. Toute requête métier passe par `withTenant(restaurantId, fn)`
-  (transaction + `set_config('app.restaurant_id', ...)`), prévu pour la sécurité par ligne (RLS).
+  (transaction + `set_config('app.restaurant_id', ..., true)`), requis par la sécurité par ligne (RLS).
 - Argent : **entiers en XAF** (pas de décimaux), colonnes `*_xaf`. Identifiants : UUID. Dates : `timestamptz` (UTC).
 - Le total d'une commande est calculé **une seule fois côté serveur** à partir des prix en base,
   prix figés sur chaque ligne. Pas de triggers pour la logique métier (c'est ce qui avait causé un bug de total triplé).
@@ -59,6 +72,36 @@ tous sauf le `platform_admin` ; slug inconnu ou supprimé → 404 ; non-membre d
 - Paiement : le montant vient toujours de `orders.total_xaf` en base, jamais du corps de la requête (un champ `amount`/`amountXaf` est rejeté par zod strict) ; un paiement n'est `succeeded` que par confirmation du personnel, après revérification du montant dans la transaction.
 - Ne jamais afficher d'informations différentes selon qu'un compte existe ou non (connexion, inscription).
 
+### Sécurité par ligne PostgreSQL (RLS)
+- Migration append-only `api/migrations/007_rls.sql`. Le rôle `kp_app` est créé s'il n'existe pas :
+  `LOGIN`, sans mot de passe dans le SQL, `NOSUPERUSER`, `NOCREATEDB`, `NOCREATEROLE`, `NOBYPASSRLS`.
+- `kp_app` reçoit `CONNECT` sur la base courante, `USAGE` sur `public`, `SELECT/INSERT/UPDATE/DELETE`
+  sur les tables, `USAGE/SELECT` sur les séquences, `ALTER DEFAULT PRIVILEGES` pour les futures tables
+  et séquences. Aucun droit `CREATE`. `REVOKE ALL ON schema_migrations FROM kp_app`.
+- RLS : `ENABLE ROW LEVEL SECURITY`, **sans `FORCE`**. Le propriétaire des tables contourne la RLS
+  pour les migrations et la future synchronisation. Politique `kp_app_tenant_isolation`
+  `FOR ALL TO kp_app`, avec `USING` et `WITH CHECK` :
+  `restaurant_id = nullif(current_setting('app.restaurant_id', true), '')::uuid`.
+  Sans `app.restaurant_id`, aucune ligne n'est visible et aucune écriture n'est autorisée.
+- **Tables soumises à la RLS** : `dining_tables`, `categories`, `dishes`, `orders`, `order_items`,
+  `payments`, `order_status_history`, `order_counters`, `sync_outbox`. **Toute** requête sur ces
+  tables, y compris les routes publiques, suivi par jeton, temps réel et `track_order`, s'exécute
+  dans `withTenant(restaurantId, fn)`, qui pose `app.restaurant_id` en `set_config(..., true)`
+  transaction locale. Une table hors liste n'a pas pour autant le droit de contourner `withTenant`
+  pour une requête métier.
+- **Exceptions documentées** (non soumises à la RLS), consultées avant que le restaurant soit connu ;
+  protégées par le code, les contrôles `requireRole`, le cloisonnement applicatif et les tests
+  d'isolation : `users`, `sessions`, `restaurants`, `memberships`, `invitations`.
+  `schema_migrations` n'est pas une table métier : aucun accès pour `kp_app`.
+- **Garde de démarrage** : `checkDatabaseRoleSafety()` interroge `pg_roles` pour `current_user`.
+  Si le rôle est `rolsuper` ou `rolbypassrls`, production refuse de démarrer avec une erreur explicite ;
+  en développement/test, un avertissement très visible est émis. Un rôle limité est accepté.
+- **Tests** : `api/tests/rls.test.ts` vérifie les droits `kp_app`, les politiques `USING/WITH CHECK`,
+  les tables protégées et exceptions, les `SELECT/INSERT/UPDATE/DELETE` inter-restaurants sans effet
+  ou refus, le contexte transaction local, et la garde de démarrage. Le reste de la suite tourne sous
+  `kp_app`. Fixtures et injections de panne de test utilisent la connexion propriétaire uniquement
+  dans les tests.
+
 ## Façon de travailler
 - Une tâche à la fois, tirée de `docs/TASKS.md`. Lire ce fichier au début de chaque session.
 - Les migrations SQL sont **append-only** : ne jamais modifier une migration déjà appliquée, créer `00N+1_xxx.sql`.
@@ -83,4 +126,5 @@ T4 terminée (carte : catégories et plats CRUD avec suppression douce, menu pub
 T5 terminée (tables et QR codes : CRUD, plafond de 200 tables, suppression douce refusée avec commandes ouvertes, régénération de jeton, résolution publique par jeton ; le waiter ne voit jamais le jeton QR).
 T6 terminée (commandes : création publique à authentification facultative avec total serveur et prix figés, suivi et annulation par jeton, listes du personnel paginées, machine à états pure dans `orders.state.ts`, journal `order_status_history` et événements `sync_outbox` dans les transactions, limitation de débit en mémoire par IP et par jeton de table).
 T7 terminée (paiement en caisse : montant toujours lu en base, un seul pending et un seul succeeded par commande via index uniques partiels, confirmation/annulation par le personnel, `paymentStatus` dans le suivi public sans identifiant de paiement).
-T8 terminée (temps réel Socket.io : base seule source de vérité, événements minimaux sans donnée personnelle émis après le commit, salles `r:{restaurantId}:kitchen|floor` et `o:{orderId}`, révocation immédiate des salles quand une adhésion change, coupure à l'expiration du jeton).
+T8 terminée (temps réel Socket.io : base seule source de vérité, événements minimaux sans donnée personnelle émis après le commit, salles `r:{restaurantId}:kitchen|floor` et `o:{orderId}`, révocation immédiate des salles quand une adhésion change, coupure à l'expiration du jeton ; connexion sans jeton anonyme, jeton `auth.token` présent invalide ou expiré refusé avec `unauthorized` ; aucun événement après rollback).
+T9 terminée (RLS PostgreSQL : connexion runtime `kp_app`, connexion migration propriétaire `MIGRATION_DATABASE_URL`, migration `007_rls.sql`, politiques par restaurant sur les 9 tables listées, exceptions documentées, `withTenant` obligatoire, garde `checkDatabaseRoleSafety`, tests SQL et preuves temporaires restaurées).
