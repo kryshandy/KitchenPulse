@@ -139,14 +139,15 @@ export function defineTenantRoute(
   roles: readonly TenantAccessRole[],
   ...handlers: RequestHandler[]
 ): void {
-  tenantRoutes.push({ method: method.toUpperCase() as Uppercase<TenantMethod>, path, roles: [...roles] });
+  const routePath = path === '/' ? '' : path;
+  tenantRoutes.push({ method: method.toUpperCase() as Uppercase<TenantMethod>, path: routePath, roles: [...roles] });
   const chain: RequestHandler[] = roles.includes('public')
     ? roles.includes('optional')
       ? [optionalAuthenticate]
       : []
     : [authenticate];
   chain.push(resolveTenant, requireRole(...roles), ...handlers);
-  (tenantRouter[method] as (routePath: string, ...middlewares: RequestHandler[]) => void)(path, ...chain);
+  (tenantRouter[method] as (routePath: string, ...middlewares: RequestHandler[]) => void)(routePath, ...chain);
 }
 
 // Prévu pour la RLS : toutes les écritures métier passent par une transaction avec ce réglage local.

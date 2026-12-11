@@ -131,6 +131,10 @@ async function buildExample(route: TenantRouteDefinition, slug: string, targetUs
   };
 
   switch (routeKey(route)) {
+    case 'PATCH ':
+      return { path: base, body: { name: 'Iso restaurant patch' }, success: 200 };
+    case 'GET /me':
+      return { path: `${base}/me`, body: undefined, success: 200 };
     case 'GET /members':
       return { path: `${base}/members`, body: undefined, success: 200 };
     case 'POST /invitations':
@@ -392,7 +396,8 @@ test('complétude : aucun fichier de routes ne contourne defineTenantRoute sous 
     for (const match of content.matchAll(
       /\bdefineTenantRoute\(\s*['"`](get|post|patch|put|delete)['"`]\s*,\s*['"`]([^'"`]+)['"`]/g,
     )) {
-      declared.add(`${match[1].toUpperCase()} ${match[2]}`);
+      const routeSuffix = match[2] === '/' ? '' : match[2];
+      declared.add(`${match[1].toUpperCase()} ${routeSuffix}`);
     }
 
     const directCall =
@@ -597,6 +602,17 @@ test('matrice (b) : même requête avec le slug de l’autre restaurant, jamais 
         if (route.roles.includes('public')) {
           // Route publique (menu T4, commandes T6) : accessible depuis n'importe quel slug actif.
           assert.equal(r.status, example.success, JSON.stringify(r.body));
+          return;
+        }
+
+        if (routeKey(route) === 'GET /me') {
+          // GET /me : identité restaurant B + rôle actif B éventuel, jamais de donnée A.
+          assert.equal(r.status, 200, JSON.stringify(r.body));
+          assert.equal(r.body.restaurant.slug, b.slug);
+          assert.ok(['owner', 'manager', 'waiter', 'cook', 'customer', null].includes(r.body.role));
+          const serialized = JSON.stringify(r.body);
+          assert.ok(!serialized.includes(a.slug), `slug A exposé : ${serialized}`);
+          assert.ok(!serialized.includes(a.id), `id A exposé : ${serialized}`);
           return;
         }
 

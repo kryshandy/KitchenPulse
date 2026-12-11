@@ -23,3 +23,14 @@ export const validateParams = <T>(schema: ZodType<T>): RequestHandler => (req, _
   req.params = parsed.data as typeof req.params;
   next();
 };
+
+export const validateQuery = <T>(schema: ZodType<T>): RequestHandler => (req, _res, next) => {
+  const parsed = schema.safeParse(req.query);
+  if (!parsed.success) {
+    throw new AppError(400, 'validation_error', validationDetail(parsed.error));
+  }
+  const query = req.query as Record<string, unknown>;
+  for (const key of Object.keys(query)) delete query[key];
+  Object.assign(query, parsed.data);
+  next();
+};

@@ -10,6 +10,8 @@ import { tenantRoutes, type TenantAccessRole } from '../src/shared/tenant';
 // ce test compare les deux sens (route ou rôle en trop, route ou rôle manquant) et échoue sinon.
 // Ne jamais générer cette table depuis tenantRoutes.
 const EXPECTED_POLICY: Record<string, readonly TenantAccessRole[]> = {
+  'PATCH /api/v1/r/:slug': ['owner', 'manager'],
+  'GET /api/v1/r/:slug/me': ['authenticated'],
   'POST /api/v1/r/:slug/invitations': ['owner', 'manager'],
   'POST /api/v1/r/:slug/join': ['authenticated'],
   'GET /api/v1/r/:slug/members': ['owner', 'manager'],

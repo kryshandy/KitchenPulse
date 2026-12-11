@@ -1,19 +1,27 @@
 import { Router } from 'express';
 import { authenticate, requirePlatformAdmin } from '../../shared/auth';
 import { AppError } from '../../shared/errors';
-import { validateBody } from '../../shared/validate';
+import { defineTenantRoute } from '../../shared/tenant';
+import { validateBody, validateQuery } from '../../shared/validate';
 import {
   createRestaurantSchema,
+  publicRestaurantDirectoryQuerySchema,
+  restaurantPatchSchema,
   slugParamSchema,
   updateRestaurantStatusSchema,
   uuidParamSchema,
   type CreateRestaurantInput,
+  type PublicRestaurantDirectoryQuery,
+  type RestaurantPatchInput,
   type UpdateRestaurantStatusInput,
 } from './restaurants.schemas';
 import {
   createRestaurant,
   getPublicRestaurant,
+  getRestaurantSelf,
   listMyRestaurants,
+  listPublicDirectory,
+  patchRestaurant,
   updateRestaurantStatus,
 } from './restaurants.service';
 
@@ -37,6 +45,16 @@ export const restaurantsRouter = Router();
 export const publicRestaurantsRouter = Router();
 export const platformRestaurantsRouter = Router();
 
+// GET /api/v1/restaurants — annuaire public, restaurants actifs, filtres + pagination
+restaurantsRouter.get(
+  '/',
+  validateQuery(publicRestaurantDirectoryQuerySchema),
+  async (req, res) => {
+    const query = req.query as unknown as PublicRestaurantDirectoryQuery;
+    res.json(await listPublicDirectory(query));
+  },
+);
+
 // POST /api/v1/restaurants — accès : utilisateur connecté
 restaurantsRouter.post('/', authenticate, validateBody(createRestaurantSchema), async (req, res) => {
   const created = await createRestaurant(req.body as CreateRestaurantInput, req.user!.id);
@@ -51,6 +69,17 @@ restaurantsRouter.get('/mine', authenticate, async (req, res) => {
 // GET /api/v1/r/:slug — accès : public, restaurant actif uniquement
 publicRestaurantsRouter.get('/:slug', async (req, res) => {
   res.json({ restaurant: await getPublicRestaurant(readSlug(req.params.slug)) });
+});
+
+// GET /api/v1/r/:slug/me — identité + rôle actif dans ce restaurant
+defineTenantRoute('get', '/me', ['authenticated'], async (req, res) => {
+  res.json(await getRestaurantSelf(req.tenant!.id, req.user!.id));
+});
+
+// PATCH /api/v1/r/:slug — owner/manager ; slug + status non modifiables (champs inconnus refusés)
+defineTenantRoute('patch', '/', ['owner', 'manager'], validateBody(restaurantPatchSchema), async (req, res) => {
+  const restaurant = await patchRestaurant(req.tenant!.id, req.body as RestaurantPatchInput);
+  res.json({ restaurant });
 });
 
 // PATCH /api/v1/platform/restaurants/:id/status — accès : admin plateforme
