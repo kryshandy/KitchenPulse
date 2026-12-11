@@ -40,6 +40,7 @@ const EXPECTED_POLICY: Record<string, readonly TenantAccessRole[]> = {
   'GET /api/v1/r/:slug/orders/mine': ['authenticated'],
   'GET /api/v1/r/:slug/orders': ['waiter', 'cook', 'manager', 'owner'],
   'GET /api/v1/r/:slug/orders/board': ['cook', 'waiter', 'manager', 'owner'],
+  'GET /api/v1/r/:slug/stats': ['owner', 'manager'],
   'GET /api/v1/r/:slug/orders/:id': ['waiter', 'cook', 'manager', 'owner'],
   'PATCH /api/v1/r/:slug/orders/:id/status': ['owner', 'manager', 'waiter', 'cook'],
   // T7 — paiement en caisse

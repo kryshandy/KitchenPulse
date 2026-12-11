@@ -9,6 +9,7 @@ import './modules/menu/menu.routes';
 import './modules/tables/tables.routes';
 import './modules/orders/orders.routes';
 import './modules/payments/payments.routes';
+import './modules/stats/stats.routes';
 import {
   platformRestaurantsRouter,
   publicRestaurantsRouter,

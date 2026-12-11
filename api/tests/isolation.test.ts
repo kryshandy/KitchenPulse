@@ -226,6 +226,8 @@ async function buildExample(route: TenantRouteDefinition, slug: string, targetUs
       return { path: `${base}/orders`, body: undefined, success: 200 };
     case 'GET /orders/board':
       return { path: `${base}/orders/board`, body: undefined, success: 200 };
+    case 'GET /stats':
+      return { path: `${base}/stats`, body: undefined, success: 200 };
     case 'GET /orders/:id': {
       const order = await createOrder();
       return { path: `${base}/orders/${order.id}`, body: undefined, success: 200 };
