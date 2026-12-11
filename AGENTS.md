@@ -72,6 +72,41 @@ tous sauf le `platform_admin` ; slug inconnu ou supprimé → 404 ; non-membre d
 - Paiement : le montant vient toujours de `orders.total_xaf` en base, jamais du corps de la requête (un champ `amount`/`amountXaf` est rejeté par zod strict) ; un paiement n'est `succeeded` que par confirmation du personnel, après revérification du montant dans la transaction.
 - Ne jamais afficher d'informations différentes selon qu'un compte existe ou non (connexion, inscription).
 
+### Durcissement (T10)
+- **En-têtes HTTP** : `helmet` avec ses réglages par défaut, sauf `crossOriginResourcePolicy`
+  en `cross-origin`. `X-Powered-By` désactivé. `Strict-Transport-Security` n'est émis que si
+  `COOKIE_SECURE` est vrai.
+- **CORS HTTP** (`src/shared/cors.ts`, sans dépendance) : même liste blanche que le temps réel
+  (`isRealtimeOriginAllowed`) : `localhost`, `127.0.0.0/8`, `::1`, réseaux privés
+  (`10.0.0.0/8`, `192.168.0.0/16`, `172.16.0.0/12`), origines `CORS_ORIGINS` explicites ;
+  jamais `*`. `Access-Control-Allow-Origin` renvoie l'origine autorisée ; origine absente =
+  hors navigateur sans en-tête CORS ; origine non autorisée = aucun en-tête CORS.
+  `Access-Control-Allow-Credentials: true` pour les origines autorisées.
+  Préflight `OPTIONS` : méthodes `GET`, `POST`, `PATCH`, `DELETE`, `OPTIONS` ;
+  en-têtes `Content-Type`, `Authorization`, `Idempotency-Key`. `CORS_ORIGINS` est une liste
+  séparée par des virgules ; `*` est filtré et refusé.
+- **Proxy** : `TRUST_PROXY`, entier `0` par défaut, appliqué à `app.set('trust proxy', ...)`.
+  Tous les limiteurs de débit utilisent `req.ip` ; `X-Forwarded-For` n'est honoré que selon
+  `TRUST_PROXY`, jamais pris tel quel sans proxy de confiance.
+- **Limitation d'authentification** (`src/shared/rateLimit.ts`, fenêtre glissante mémoire,
+  horloge injectable) : `POST /api/v1/auth/login` 10 par IP / 15 min + 5 échecs par identifiant
+  / 15 min ; `POST /api/v1/auth/register` 10 par IP / heure ; `POST /api/v1/auth/refresh`
+  30 par IP / 15 min. Réponse `429 too_many_requests`, en-tête `Retry-After`. L'identifiant
+  inconnu et le mot de passe faux sont indiscernables, y compris dans le comptage ; un succès
+  n'ajoute pas d'échec. Les commandes et paiements utilisent aussi `req.ip`.
+- **Journaux structurés** (`src/shared/logger.ts`, sans dépendance) : une ligne JSON par requête,
+  `level` `info|warn|error`, `message`, `timestamp`, `method`, `path` sans paramètres de requête
+  (jetons `track` dans le chemin masqués), `status`, `durationMs`, `requestId`, `userId` si connu.
+  Les champs `authorization`, `cookie`, `password`, `token`, `refreshToken`, `trackToken`,
+  `contactPhone`, `deliveryAddress` sont masqués récursivement ; les valeurs sensibles des requêtes
+  ne sont pas journalisées. `500` interne : réponse `{ error, requestId }`, aucun détail interne
+  à l'utilisateur, diagnostic détaillé dans les journaux. Silencieux en test sauf capture explicite.
+- **`X-Request-Id`** : généré (`randomUUID`) pour chaque réponse, jamais repris d'un en-tête
+  client ; `requestId` corrélé dans les journaux et les erreurs `500`.
+- **Réponses cohérentes** : `404` JSON route inconnue ; `413 payload_too_large` corps trop gros ;
+  `400 invalid_json` JSON invalide ; `GET /health` renvoie `{ ok, db }`, `503` si la base est
+  injoignable, sans autre détail ; `GET /health/live`, sans base, renvoie `{ ok: true }`.
+
 ### Sécurité par ligne PostgreSQL (RLS)
 - Migration append-only `api/migrations/007_rls.sql`. Le rôle `kp_app` est créé s'il n'existe pas :
   `LOGIN`, sans mot de passe dans le SQL, `NOSUPERUSER`, `NOCREATEDB`, `NOCREATEROLE`, `NOBYPASSRLS`.
@@ -128,3 +163,4 @@ T6 terminée (commandes : création publique à authentification facultative ave
 T7 terminée (paiement en caisse : montant toujours lu en base, un seul pending et un seul succeeded par commande via index uniques partiels, confirmation/annulation par le personnel, `paymentStatus` dans le suivi public sans identifiant de paiement).
 T8 terminée (temps réel Socket.io : base seule source de vérité, événements minimaux sans donnée personnelle émis après le commit, salles `r:{restaurantId}:kitchen|floor` et `o:{orderId}`, révocation immédiate des salles quand une adhésion change, coupure à l'expiration du jeton ; connexion sans jeton anonyme, jeton `auth.token` présent invalide ou expiré refusé avec `unauthorized` ; aucun événement après rollback).
 T9 terminée (RLS PostgreSQL : connexion runtime `kp_app`, connexion migration propriétaire `MIGRATION_DATABASE_URL`, migration `007_rls.sql`, politiques par restaurant sur les 9 tables listées, exceptions documentées, `withTenant` obligatoire, garde `checkDatabaseRoleSafety`, tests SQL et preuves temporaires restaurées).
+T10 terminée (durcissement : helmet + CORS testé, `TRUST_PROXY`, limitation d'authentification, journaux JSON masqués + `X-Request-Id`, réponses `400/404/413/429/500` cohérentes, `/health` + `/health/live`, tests hardening + preuve masquage restaurée). Arrêt avant frontend et synchronisation.
