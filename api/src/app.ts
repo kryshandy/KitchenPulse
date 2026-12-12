@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto';
+import { statSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
+import { basename, resolve, sep } from 'node:path';
 import express, { type Express, type RequestHandler } from 'express';
 import helmet from 'helmet';
 import { pool } from './db';
@@ -27,6 +29,7 @@ export interface CreateAppOptions {
   cookieSecure?: boolean;
   trustProxy?: number;
   registerRoutes?: (app: Express) => void;
+  webDistDir?: string;
 }
 
 // X-Request-Id : généré côté serveur ; jamais repris d'un en-tête client.
@@ -36,6 +39,44 @@ export const requestIdMiddleware: RequestHandler = (req, res, next) => {
   res.setHeader('X-Request-Id', requestId);
   next();
 };
+
+function directoryExists(path: string): boolean {
+  try {
+    return statSync(path).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+function fileExists(path: string): boolean {
+  try {
+    return statSync(path).isFile();
+  } catch {
+    return false;
+  }
+}
+
+function hasHashedFileName(filePath: string): boolean {
+  return /(?:-|\.)[a-zA-Z0-9_-]{8,}\.[a-zA-Z0-9]+$/.test(basename(filePath));
+}
+
+function isExcludedSpaPath(pathname: string): boolean {
+  if (pathname === '/health' || pathname.startsWith('/health/')) return true;
+  return ['/api', '/socket.io', '/uploads'].some(prefix => pathname === prefix || pathname.startsWith(`${prefix}/`));
+}
+
+function resolveSpaCandidate(root: string, urlPath: string): string | undefined {
+  try {
+    const decoded = decodeURIComponent(urlPath);
+    const relative = decoded.replace(/^\/+/, '');
+    const candidate = resolve(root, relative);
+    const rootWithSep = root.endsWith(sep) ? root : root + sep;
+    if (candidate !== root && !candidate.startsWith(rootWithSep)) return undefined;
+    return candidate;
+  } catch {
+    return undefined;
+  }
+}
 
 export function createApp(options: CreateAppOptions = {}): Express {
   const app = express();
@@ -97,6 +138,38 @@ export function createApp(options: CreateAppOptions = {}): Express {
   });
 
   options.registerRoutes?.(app);
+
+  const webDistDirRaw = options.webDistDir ?? config.WEB_DIST_DIR;
+  if (webDistDirRaw) {
+    const webDistDir = resolve(webDistDirRaw);
+    if (directoryExists(webDistDir)) {
+      const indexPath = resolve(webDistDir, 'index.html');
+
+      app.use(
+        express.static(webDistDir, {
+          index: false,
+          setHeaders(res, filePath) {
+            if (basename(filePath) === 'index.html') res.setHeader('Cache-Control', 'no-cache');
+            else if (hasHashedFileName(filePath)) res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+          },
+        }),
+      );
+
+      app.get(/.*/, (req, res, next) => {
+        if (isExcludedSpaPath(req.path)) {
+          next();
+          return;
+        }
+        const candidate = resolveSpaCandidate(webDistDir, req.path);
+        if (candidate && fileExists(candidate)) {
+          next();
+          return;
+        }
+        res.setHeader('Cache-Control', 'no-cache');
+        res.sendFile(indexPath);
+      });
+    }
+  }
 
   app.use(notFound);
   app.use(errorHandler);

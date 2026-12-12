@@ -33,6 +33,17 @@ Documents de référence : `KitchenPulse_Audit_et_Plan_de_Refonte` et `Addendum1
 - Dans `tests/helpers.ts`, les fixtures de données utilisent `ownerPool` (propriétaire) ; les appels
   d'API utilisent `appPool` (`DATABASE_URL`, `kp_app`). La suite complète tourne sous `kp_app`.
 
+### Photos des plats
+- `UPLOAD_DIR` : stockage facultatif, défaut `data/uploads` dans `api/`, relatif à `api/` ou chemin absolu.
+- `MAX_IMAGE_BYTES` : taille maximale facultative en octets, `5242880` par défaut (5 Mo).
+- `PUT/DELETE /api/v1/r/:slug/dishes/:id/image` ; `image/jpeg`, `image/png`, `image/webp`, signature + type + taille vérifiés.
+- Noms générés `{restaurantId}/dishes/{dishId}-{16 hexadécimaux}.{ext}` ; `image_key` relatif ; `imageUrl` `/uploads/...`.
+- `GET /uploads/:restaurantId/dishes/:file`, validation stricte, `nosniff`, cache immutable ; ancien fichier supprimé best-effort après `COMMIT`. 
+
+### Service frontend
+- `WEB_DIST_DIR` : build frontend facultatif ; si défini + dossier existe, statiques + SPA `index.html`, exclusions `/api`,`/socket.io`,`/uploads`,`/health`.
+- `index.html` `no-cache` ; assets hachés `max-age=31536000,immutable`. Aucune modification `frontend/`. 
+
 ### Jeu de données de démonstration
 - `npm run seed:demo` (`api/src/seed.ts`) : refus en production, idempotent, connexion propriétaire `MIGRATION_DATABASE_URL`.
 - `npm run seed:demo -- --reset-demo` : ne supprime que le restaurant `demo-resto` + comptes `demo-*@kitchenpulse.test`, puis recrée.
@@ -179,4 +190,5 @@ T6 terminée (commandes : création publique à authentification facultative ave
 T7 terminée (paiement en caisse : montant toujours lu en base, un seul pending et un seul succeeded par commande via index uniques partiels, confirmation/annulation par le personnel, `paymentStatus` dans le suivi public sans identifiant de paiement).
 T8 terminée (temps réel Socket.io : base seule source de vérité, événements minimaux sans donnée personnelle émis après le commit, salles `r:{restaurantId}:kitchen|floor` et `o:{orderId}`, révocation immédiate des salles quand une adhésion change, coupure à l'expiration du jeton ; connexion sans jeton anonyme, jeton `auth.token` présent invalide ou expiré refusé avec `unauthorized` ; aucun événement après rollback).
 T9 terminée (RLS PostgreSQL : connexion runtime `kp_app`, connexion migration propriétaire `MIGRATION_DATABASE_URL`, migration `007_rls.sql`, politiques par restaurant sur les 9 tables listées, exceptions documentées, `withTenant` obligatoire, garde `checkDatabaseRoleSafety`, tests SQL et preuves temporaires restaurées).
-T10 terminée (durcissement : helmet + CORS testé, `TRUST_PROXY`, limitation d'authentification, journaux JSON masqués + `X-Request-Id`, réponses `400/404/413/429/500` cohérentes, `/health` + `/health/live`, tests hardening + preuve masquage restaurée). Arrêt avant frontend et synchronisation.
+T10 terminée (durcissement : helmet + CORS testé, `TRUST_PROXY`, limitation d'authentification, journaux JSON masqués + `X-Request-Id`, réponses `400/404/413/429/500` cohérentes, `/health` + `/health/live`, tests hardening + preuve masquage restaurée).
+T11 terminée (API complements : annuaire + `me` + patch restaurant ; platform + board + `tableNumber` ; stats Africa/Douala ; photos sécurisées ; mots de passe + resets `password_resets` ; seed `seed:demo` + reset ; `WEB_DIST_DIR`, SPA + `docs/API.md`, `nonTenantRoutes`, `tenantRoutes`, tests docs). **Arrêt avant frontend nouveau et synchronisation.**

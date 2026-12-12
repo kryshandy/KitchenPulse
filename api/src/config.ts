@@ -20,6 +20,8 @@ const schema = z.object({
   // Photos des plats : stockage local, taille maximale en octets.
   UPLOAD_DIR: z.string().trim().min(1).default('data/uploads'),
   MAX_IMAGE_BYTES: z.coerce.number().int().positive().default(5 * 1024 * 1024),
+  // Frontend build déjà construit, servi uniquement si le dossier existe.
+  WEB_DIST_DIR: z.string().trim().min(1).optional(),
   // Origines CORS supplémentaires pour Socket.io (liste séparée par des virgules, jamais « * »).
   CORS_ORIGINS: z
     .string()
