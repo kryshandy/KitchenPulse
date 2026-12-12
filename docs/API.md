@@ -457,7 +457,7 @@ Erreurs communes : `400 validation_error`, `400 invalid_json`, `401 unauthentica
 
 ### `npm run seed:demo`
 - **Accès système :** propriétaire `MIGRATION_DATABASE_URL`, **jamais production**, **tests uniquement base test** pour vérification. 
-- Idempotent. `--reset-demo`. Crée `demo-resto`, `Chez Demo`, `demo-*@kitchenpulse.test`, `DemoPass2026!`, roles, 4 catégories + 15 plats, 8 tables, commandes + une payée. 
+- Idempotent. `--reset-demo`. Crée `demo-resto`, `Chez Demo`, `demo-*@kitchenpulse.test`, mot de passe commun renvoyé par le script, roles, 4 catégories + 15 plats, 8 tables, commandes + une payée. 
 - Sortie limitée identifiants + QR `/r/demo-resto?t=<jeton>`. 
 
 <!-- Route registry checks : generated routes are listed as `METHOD PATH`. -->

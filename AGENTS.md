@@ -47,7 +47,7 @@ Documents de référence : `KitchenPulse_Audit_et_Plan_de_Refonte` et `Addendum1
 ### Jeu de données de démonstration
 - `npm run seed:demo` (`api/src/seed.ts`) : refus en production, idempotent, connexion propriétaire `MIGRATION_DATABASE_URL`.
 - `npm run seed:demo -- --reset-demo` : ne supprime que le restaurant `demo-resto` + comptes `demo-*@kitchenpulse.test`, puis recrée.
-- `demo-resto` / `Chez Demo`, Yaoundé, trois modes de service, `demo-*@kitchenpulse.test`, mot de passe commun `DemoPass2026!` (script uniquement, jamais production logs).
+- `demo-resto` / `Chez Demo`, Yaoundé, trois modes de service, `demo-*@kitchenpulse.test`, mot de passe commun renvoyé par le script (valeur dans `seed.ts`, jamais production logs).
 - `demo-admin`, `demo-owner`, `demo-manager`, `demo-waiter`, `demo-cook`, `demo-customer` ; `demo-admin` platform_admin ; owner/manager/waiter/cook/customer.
 - 4 catégories, 15 plats publiés + disponibles, 8 tables, commandes exemples plusieurs statuts + paid/closed, output limité aux identifiants + QR `/r/demo-resto?t=<jeton>`.
 - Tests exécutés uniquement sur base test `kitchenpulse_test`, jamais `kitchenpulse`. 
