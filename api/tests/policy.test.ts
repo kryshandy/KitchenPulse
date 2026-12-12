@@ -16,6 +16,7 @@ const EXPECTED_POLICY: Record<string, readonly TenantAccessRole[]> = {
   'POST /api/v1/r/:slug/join': ['authenticated'],
   'GET /api/v1/r/:slug/members': ['owner', 'manager'],
   'PATCH /api/v1/r/:slug/members/:userId': ['owner', 'manager'],
+  'POST /api/v1/r/:slug/members/:userId/password-reset': ['owner', 'manager'],
   // T4 — carte
   'GET /api/v1/r/:slug/categories': ['owner', 'manager', 'cook', 'waiter'],
   'POST /api/v1/r/:slug/categories': ['owner', 'manager'],

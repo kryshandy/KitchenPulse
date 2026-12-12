@@ -8,6 +8,9 @@ export const SENSITIVE_FIELDS = [
   'token',
   'refreshToken',
   'trackToken',
+  'resetCode',
+  'currentPassword',
+  'newPassword',
   'contactPhone',
   'deliveryAddress',
 ] as const;

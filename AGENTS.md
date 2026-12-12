@@ -33,6 +33,11 @@ Documents de référence : `KitchenPulse_Audit_et_Plan_de_Refonte` et `Addendum1
 - Dans `tests/helpers.ts`, les fixtures de données utilisent `ownerPool` (propriétaire) ; les appels
   d'API utilisent `appPool` (`DATABASE_URL`, `kp_app`). La suite complète tourne sous `kp_app`.
 
+### Mots de passe
+- `PASSWORD_RESET_TTL_MINUTES` : durée facultative en minutes des codes de réinitialisation, entier positif, `60` par défaut.
+- `POST /api/v1/auth/change-password` : utilisateur connecté, mot de passe actuel + nouveau, bcrypt coût 12, toutes sessions révoquées.
+- `POST /api/v1/r/:slug/members/:userId/password-reset` : `owner`/`manager`, règles cible, code 32 octets base64url renvoyé une fois, hash SHA-256, un seul code non utilisé actif, `POST /api/v1/auth/reset-password`, sans détail en cas de code invalide.
+
 ## Architecture (décisions déjà prises, ne pas les remettre en cause)
 - **Un compte global** (`users`) + une **adhésion par restaurant** (`memberships`, rôle local :
   owner, manager, waiter, cook, customer). Le rôle n'est JAMAIS dans le jeton : il est lu en base à chaque requête.
@@ -126,7 +131,10 @@ tous sauf le `platform_admin` ; slug inconnu ou supprimé → 404 ; non-membre d
   pour une requête métier.
 - **Exceptions documentées** (non soumises à la RLS), consultées avant que le restaurant soit connu ;
   protégées par le code, les contrôles `requireRole`, le cloisonnement applicatif et les tests
-  d'isolation : `users`, `sessions`, `restaurants`, `memberships`, `invitations`.
+  d'isolation : `users`, `sessions`, `restaurants`, `memberships`, `invitations`, `password_resets`.
+  `password_resets`, comme `sessions`, est une table liée à l'utilisateur consultée avant connaissance
+  du restaurant ; elle ne contient pas de `restaurant_id`, stocke seulement le hash SHA-256 du code,
+  et reste protégée par validation, expiration, usage unique, invalidation et tests.
   `schema_migrations` n'est pas une table métier : aucun accès pour `kp_app`.
 - **Garde de démarrage** : `checkDatabaseRoleSafety()` interroge `pg_roles` pour `current_user`.
   Si le rôle est `rolsuper` ou `rolbypassrls`, production refuse de démarrer avec une erreur explicite ;

@@ -137,6 +137,8 @@ export const loginIpRateLimiter = new SlidingWindowRateLimiter(10, FIFTEEN_MINUT
 export const loginFailureRateLimiter = new SlidingWindowRateLimiter(5, FIFTEEN_MINUTES_MS, () => authClock());
 export const registerIpRateLimiter = new SlidingWindowRateLimiter(10, ONE_HOUR_MS, () => authClock());
 export const refreshIpRateLimiter = new SlidingWindowRateLimiter(30, FIFTEEN_MINUTES_MS, () => authClock());
+export const passwordChangeIpRateLimiter = new SlidingWindowRateLimiter(10, FIFTEEN_MINUTES_MS, () => authClock());
+export const resetPasswordIpRateLimiter = new SlidingWindowRateLimiter(10, FIFTEEN_MINUTES_MS, () => authClock());
 
 export function setAuthRateLimitClockForTests(now: (() => number) | null): void {
   authClock = now ?? Date.now;
@@ -147,6 +149,8 @@ export function resetAuthRateLimitersForTests(): void {
   loginFailureRateLimiter.reset();
   registerIpRateLimiter.reset();
   refreshIpRateLimiter.reset();
+  passwordChangeIpRateLimiter.reset();
+  resetPasswordIpRateLimiter.reset();
 }
 
 export function requestIp(req: { ip?: string }): string {
@@ -176,5 +180,21 @@ export const limitRefresh: RequestHandler = (req, res, next) => {
   const check = refreshIpRateLimiter.peek(key);
   if (!check.allowed) throwTooManyRequests(res, check.retryAfterSeconds);
   refreshIpRateLimiter.record(key);
+  next();
+};
+
+export const limitPasswordChange: RequestHandler = (req, res, next) => {
+  const key = requestIp(req);
+  const check = passwordChangeIpRateLimiter.peek(key);
+  if (!check.allowed) throwTooManyRequests(res, check.retryAfterSeconds);
+  passwordChangeIpRateLimiter.record(key);
+  next();
+};
+
+export const limitResetPassword: RequestHandler = (req, res, next) => {
+  const key = requestIp(req);
+  const check = resetPasswordIpRateLimiter.peek(key);
+  if (!check.allowed) throwTooManyRequests(res, check.retryAfterSeconds);
+  resetPasswordIpRateLimiter.record(key);
   next();
 };

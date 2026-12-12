@@ -20,5 +20,23 @@ export const loginSchema = z.object({
   password: z.string().min(1).max(128),
 });
 
+export const changePasswordSchema = z
+  .strictObject({
+    currentPassword: z.string().min(1).max(128),
+    newPassword: z.string().min(10, '10 caractères minimum').max(128),
+  })
+  .superRefine((value, ctx) => {
+    if (value.newPassword === value.currentPassword) {
+      ctx.addIssue({ code: 'custom', message: 'Le nouveau mot de passe doit différer de l’ancien' });
+    }
+  });
+
+export const resetPasswordSchema = z.strictObject({
+  code: z.string().trim().min(1).max(512),
+  newPassword: z.string().min(10, '10 caractères minimum').max(128),
+});
+
 export type RegisterInput = z.infer<typeof registerSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;
+export type ChangePasswordInput = z.infer<typeof changePasswordSchema>;
+export type ResetPasswordInput = z.infer<typeof resetPasswordSchema>;

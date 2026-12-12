@@ -26,6 +26,7 @@ const RLS_EXCEPTIONS = [
   'restaurants',
   'memberships',
   'invitations',
+  'password_resets',
 ] as const;
 
 interface RestaurantReferences {
@@ -400,7 +401,7 @@ test('RLS activée sans FORCE ; le propriétaire conserve son contournement pour
   }
 });
 
-test('tables d’exception : exactement users, sessions, restaurants, memberships, invitations', async () => {
+test('tables d’exception : exactement users, sessions, restaurants, memberships, invitations, password_resets', async () => {
   const { rows } = await ownerPool.query<{ table_name: string; rls_enabled: boolean; has_restaurant_id: boolean }>(
     `SELECT c.relname AS table_name,
             c.relrowsecurity AS rls_enabled,
@@ -429,7 +430,7 @@ test('tables d’exception : exactement users, sessions, restaurants, membership
   const rlsTableSet = new Set<string>(RLS_TABLES);
   const exceptionSet = new Set<string>(RLS_EXCEPTIONS);
   assert.deepEqual([...exceptionSet].sort(), [...RLS_EXCEPTIONS].sort());
-  assert.equal(RLS_EXCEPTIONS.length, 5);
+  assert.equal(RLS_EXCEPTIONS.length, 6);
   for (const name of RLS_EXCEPTIONS) {
     assert.ok(!rlsTableSet.has(name), `${name}: exception non protégée`);
     const table = rows.find(row => row.table_name === name);

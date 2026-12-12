@@ -4,16 +4,36 @@ import { authenticate } from '../../shared/auth';
 import { AppError } from '../../shared/errors';
 import {
   identifierKey,
+  limitPasswordChange,
   limitRefresh,
   limitRegister,
+  limitResetPassword,
   loginFailureRateLimiter,
   loginIpRateLimiter,
   requestIp,
   throwTooManyRequests,
 } from '../../shared/rateLimit';
 import { validateBody } from '../../shared/validate';
-import { loginSchema, registerSchema, type LoginInput, type RegisterInput } from './auth.schemas';
-import { getUser, loginUser, logoutSession, refreshSession, registerUser, type SessionResult } from './auth.service';
+import {
+  changePasswordSchema,
+  loginSchema,
+  registerSchema,
+  resetPasswordSchema,
+  type ChangePasswordInput,
+  type LoginInput,
+  type RegisterInput,
+  type ResetPasswordInput,
+} from './auth.schemas';
+import {
+  changePassword,
+  getUser,
+  loginUser,
+  logoutSession,
+  refreshSession,
+  registerUser,
+  resetPassword,
+  type SessionResult,
+} from './auth.service';
 
 export const authRouter = Router();
 
@@ -76,6 +96,24 @@ authRouter.post('/login', validateBody(loginSchema), async (req, res) => {
 
 authRouter.post('/refresh', limitRefresh, async (req, res) => {
   sendSession(res, await refreshSession(readCookie(req.headers.cookie, COOKIE), req.get('user-agent')));
+});
+
+authRouter.post(
+  '/change-password',
+  authenticate,
+  limitPasswordChange,
+  validateBody(changePasswordSchema),
+  async (req, res) => {
+    const { currentPassword, newPassword } = req.body as ChangePasswordInput;
+    await changePassword(req.user!.id, currentPassword, newPassword);
+    res.sendStatus(204);
+  },
+);
+
+authRouter.post('/reset-password', limitResetPassword, validateBody(resetPasswordSchema), async (req, res) => {
+  const { code, newPassword } = req.body as ResetPasswordInput;
+  await resetPassword(code, newPassword);
+  res.sendStatus(204);
 });
 
 authRouter.post('/logout', async (req, res) => {

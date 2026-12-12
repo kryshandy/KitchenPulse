@@ -144,6 +144,8 @@ async function buildExample(route: TenantRouteDefinition, slug: string, targetUs
     case 'PATCH /members/:userId':
       // Cible : le serveur du restaurant visé, rôle inchangé (requête sans effet).
       return { path: `${base}/members/${targetUserId}`, body: { role: 'waiter' }, success: 200 };
+    case 'POST /members/:userId/password-reset':
+      return { path: `${base}/members/${targetUserId}/password-reset`, body: {}, success: 200 };
     case 'GET /categories':
       return { path: `${base}/categories`, body: undefined, success: 200 };
     case 'POST /categories':

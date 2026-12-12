@@ -13,6 +13,7 @@ const schema = z.object({
   JWT_ACCESS_SECRET: z.string().min(32, 'JWT_ACCESS_SECRET doit faire au moins 32 caractères'),
   ACCESS_TOKEN_TTL_SECONDS: z.coerce.number().int().positive().default(900),
   REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().positive().default(30),
+  PASSWORD_RESET_TTL_MINUTES: z.coerce.number().int().positive().default(60),
   COOKIE_SECURE: z.enum(['true', 'false']).default('false').transform(v => v === 'true'),
   // Nombre de reverse proxies de confiance ; 0 par défaut (X-Forwarded-For ignoré).
   TRUST_PROXY: z.coerce.number().int().min(0).default(0),
