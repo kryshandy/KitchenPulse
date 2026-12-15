@@ -1,10 +1,11 @@
 import { Suspense, lazy } from 'react';
-import { Navigate, Route, Routes } from 'react-router-dom';
+import { Route, Routes } from 'react-router-dom';
 import { AuthProvider } from './AuthContext';
 import { NotificationsProvider } from './NotificationsContext';
 import { ThemeProvider } from './ThemeContext';
 import { ErrorBoundary } from '../components/ErrorBoundary';
 import { Layout } from '../components/Layout';
+import { PlaceholderPage } from '../pages/PlaceholderPage';
 import { RequireAuth, RequireRole } from './guards';
 import { fr } from '../i18n/fr';
 
@@ -13,6 +14,9 @@ const LoginPage = lazy(() => import('../pages/LoginPage').then((m) => ({ default
 const RegisterPage = lazy(() => import('../pages/RegisterPage').then((m) => ({ default: m.RegisterPage })));
 const ForgotPasswordPage = lazy(() => import('../pages/ForgotPasswordPage').then((m) => ({ default: m.ForgotPasswordPage })));
 const AccountPage = lazy(() => import('../pages/AccountPage').then((m) => ({ default: m.AccountPage })));
+const RestaurantPage = lazy(() => import('../pages/RestaurantPage').then((m) => ({ default: m.RestaurantPage })));
+const OrderTrackingPage = lazy(() => import('../pages/OrderTrackingPage').then((m) => ({ default: m.OrderTrackingPage })));
+const MyOrdersPage = lazy(() => import('../pages/MyOrdersPage').then((m) => ({ default: m.MyOrdersPage })));
 const NotFoundPage = lazy(() => import('../pages/NotFoundPage').then((m) => ({ default: m.NotFoundPage })));
 
 function Loading() {
@@ -33,7 +37,11 @@ export function App() {
                   <Route path="/inscription" element={<RegisterPage />} />
                   <Route path="/mot-de-passe-oublie" element={<ForgotPasswordPage />} />
                   <Route path="/compte" element={<RequireAuth><AccountPage /></RequireAuth>} />
-                  <Route path="/r/:slug/cuisine" element={<RequireAuth><RequireRole roles={['cook', 'manager', 'owner']}><Navigate to="/" replace /></RequireRole></RequireAuth>} />
+                  <Route path="/mes-commandes" element={<MyOrdersPage />} />
+                  <Route path="/creer-restaurant" element={<RequireAuth><PlaceholderPage title="Créer un restaurant" description="Cet écran sera disponible dans une prochaine mission." /></RequireAuth>} />
+                  <Route path="/r/:slug" element={<RestaurantPage />} />
+                  <Route path="/r/:slug/suivi/:trackToken" element={<OrderTrackingPage />} />
+                  <Route path="/r/:slug/cuisine" element={<RequireAuth><RequireRole roles={['cook', 'manager', 'owner']}><PlaceholderPage title="Cuisine" description="L'écran cuisine sera disponible dans une prochaine mission." /></RequireRole></RequireAuth>} />
                   <Route path="*" element={<NotFoundPage />} />
                 </Route>
               </Routes>
