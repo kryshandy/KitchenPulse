@@ -19,6 +19,7 @@ const OrderTrackingPage = lazy(() => import('../pages/OrderTrackingPage').then((
 const MyOrdersPage = lazy(() => import('../pages/MyOrdersPage').then((m) => ({ default: m.MyOrdersPage })));
 const KitchenPage = lazy(() => import('../pages/KitchenPage').then((m) => ({ default: m.KitchenPage })));
 const FloorPage = lazy(() => import('../pages/FloorPage').then((m) => ({ default: m.FloorPage })));
+const CreateRestaurantPage = lazy(() => import('../pages/CreateRestaurantPage').then((m) => ({ default: m.CreateRestaurantPage })));
 const NotFoundPage = lazy(() => import('../pages/NotFoundPage').then((m) => ({ default: m.NotFoundPage })));
 
 function Loading() {
@@ -40,7 +41,7 @@ export function App() {
                   <Route path="/mot-de-passe-oublie" element={<ForgotPasswordPage />} />
                   <Route path="/compte" element={<RequireAuth><AccountPage /></RequireAuth>} />
                   <Route path="/mes-commandes" element={<MyOrdersPage />} />
-                  <Route path="/creer-restaurant" element={<RequireAuth><PlaceholderPage title="Créer un restaurant" description="Cet écran sera disponible dans une prochaine mission." /></RequireAuth>} />
+                  <Route path="/creer-restaurant" element={<RequireAuth><CreateRestaurantPage /></RequireAuth>} />
                   <Route path="/r/:slug" element={<RestaurantPage />} />
                   <Route path="/r/:slug/suivi/:trackToken" element={<OrderTrackingPage />} />
                   <Route path="/r/:slug/cuisine" element={<RequireAuth><RequireRole roles={['cook', 'manager', 'owner']}><KitchenPage /></RequireRole></RequireAuth>} />
