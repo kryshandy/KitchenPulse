@@ -1,0 +1,46 @@
+import { Suspense, lazy } from 'react';
+import { Navigate, Route, Routes } from 'react-router-dom';
+import { AuthProvider } from './AuthContext';
+import { NotificationsProvider } from './NotificationsContext';
+import { ThemeProvider } from './ThemeContext';
+import { ErrorBoundary } from '../components/ErrorBoundary';
+import { Layout } from '../components/Layout';
+import { RequireAuth, RequireRole } from './guards';
+import { fr } from '../i18n/fr';
+
+const DirectoryPage = lazy(() => import('../pages/DirectoryPage').then((m) => ({ default: m.DirectoryPage })));
+const LoginPage = lazy(() => import('../pages/LoginPage').then((m) => ({ default: m.LoginPage })));
+const RegisterPage = lazy(() => import('../pages/RegisterPage').then((m) => ({ default: m.RegisterPage })));
+const ForgotPasswordPage = lazy(() => import('../pages/ForgotPasswordPage').then((m) => ({ default: m.ForgotPasswordPage })));
+const AccountPage = lazy(() => import('../pages/AccountPage').then((m) => ({ default: m.AccountPage })));
+const NotFoundPage = lazy(() => import('../pages/NotFoundPage').then((m) => ({ default: m.NotFoundPage })));
+
+function Loading() {
+  return <div className="container loading-state" aria-busy="true"><div className="spinner" aria-hidden="true" /><p>{fr.states.loading}</p></div>;
+}
+
+export function App() {
+  return (
+    <ErrorBoundary>
+      <ThemeProvider>
+        <NotificationsProvider>
+          <AuthProvider>
+            <Suspense fallback={<Loading />}>
+              <Routes>
+                <Route element={<Layout />}>
+                  <Route path="/" element={<DirectoryPage />} />
+                  <Route path="/connexion" element={<LoginPage />} />
+                  <Route path="/inscription" element={<RegisterPage />} />
+                  <Route path="/mot-de-passe-oublie" element={<ForgotPasswordPage />} />
+                  <Route path="/compte" element={<RequireAuth><AccountPage /></RequireAuth>} />
+                  <Route path="/r/:slug/cuisine" element={<RequireAuth><RequireRole roles={['cook', 'manager', 'owner']}><Navigate to="/" replace /></RequireRole></RequireAuth>} />
+                  <Route path="*" element={<NotFoundPage />} />
+                </Route>
+              </Routes>
+            </Suspense>
+          </AuthProvider>
+        </NotificationsProvider>
+      </ThemeProvider>
+    </ErrorBoundary>
+  );
+}
