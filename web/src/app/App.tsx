@@ -5,7 +5,6 @@ import { NotificationsProvider } from './NotificationsContext';
 import { ThemeProvider } from './ThemeContext';
 import { ErrorBoundary } from '../components/ErrorBoundary';
 import { Layout } from '../components/Layout';
-import { PlaceholderPage } from '../pages/PlaceholderPage';
 import { RequireAuth, RequireRole } from './guards';
 import { fr } from '../i18n/fr';
 

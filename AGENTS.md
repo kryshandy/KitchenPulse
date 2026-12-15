@@ -192,3 +192,23 @@ T8 terminée (temps réel Socket.io : base seule source de vérité, événement
 T9 terminée (RLS PostgreSQL : connexion runtime `kp_app`, connexion migration propriétaire `MIGRATION_DATABASE_URL`, migration `007_rls.sql`, politiques par restaurant sur les 9 tables listées, exceptions documentées, `withTenant` obligatoire, garde `checkDatabaseRoleSafety`, tests SQL et preuves temporaires restaurées).
 T10 terminée (durcissement : helmet + CORS testé, `TRUST_PROXY`, limitation d'authentification, journaux JSON masqués + `X-Request-Id`, réponses `400/404/413/429/500` cohérentes, `/health` + `/health/live`, tests hardening + preuve masquage restaurée).
 T11 terminée (API complements : annuaire + `me` + patch restaurant ; platform + board + `tableNumber` ; stats Africa/Douala ; photos sécurisées ; mots de passe + resets `password_resets` ; seed `seed:demo` + reset ; `WEB_DIST_DIR`, SPA + `docs/API.md`, `nonTenantRoutes`, `tenantRoutes`, tests docs). **Arrêt avant frontend nouveau et synchronisation.**
+
+## Nouveau frontend `web/`
+
+Le nouveau client web vit dans `web/` (React + TypeScript + Vite, sans bibliothèque d'état globale).
+Le backend `api/` est lu seul : aucune modification depuis T11. Le dossier `frontend/` reste l'ancien
+client, uniquement consulté comme référence de marque.
+
+- Missions 1 à 5 terminées sur la branche `feat/web-app`.
+- Routes publiques : annuaire, création de commande depuis le menu, suivi par jeton, mes commandes.
+- Routes du personnel : cuisine et service/caisse avec temps réel Socket.io.
+- Routes de gestion : création de restaurant et liste « mes restaurants » dans le compte.
+- Session : jeton d'accès en mémoire, restauration via `POST /api/v1/auth/refresh` au chargement,
+  rafraîchissement partagé sur 401 puis une seule retry, déconnexion propre si échec.
+- Stockage local autorisé uniquement pour le thème, le panier par restaurant, les jetons de suivi
+  et le jeton de table `?t=` (validé 32 hexadécimaux). Aucun jeton d'accès/refresh persisté.
+- Commandes de vérification : `npm --prefix web run typecheck`, `npm --prefix web test`,
+  `npm --prefix web run build`. Ne jamais lancer de serveur de développement/prévisualisation.
+- Écarts contractuels documentés dans `docs/WEB_API_GAPS.md`.
+
+**Arrêt après la mission 5 : pas de synchronisation, pas de modification de `api/`.**
