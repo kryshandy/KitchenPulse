@@ -195,12 +195,112 @@
 }
 
 @media (max-width: 719px) {
-  .app-header-inner {
-    flex-direction: column;
-    align-items: flex-start;
+  /* Le menu mobile est piloté par Layout (panneau déroulant). */
+  .nav-links {
+    display: none;
   }
   .header-actions {
+    display: none;
+  }
+  .mobile-menu-toggle {
+    display: inline-flex;
+  }
+  .mobile-menu-panel {
+    position: absolute;
+    top: 64px;
+    left: 0;
+    right: 0;
+    background: var(--bg-elevated);
+    border: 1px solid var(--border);
+    border-top: none;
+    border-radius: 0 0 var(--radius) var(--radius);
+    box-shadow: var(--shadow);
+    z-index: 40;
+    padding: 0.75rem 1rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    max-height: calc(100vh - 64px);
+    overflow-y: auto;
+  }
+  .mobile-menu-panel .nav-links {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 0.5rem;
+    margin-bottom: 0.5rem;
+  }
+  .mobile-menu-panel .nav-link {
     width: 100%;
-    justify-content: space-between;
+    justify-content: flex-start;
+    padding: 0.6rem 0.8rem;
+  }
+  /* Carte horizontale compacte sur mobile (vignette ~96px, ≥3 plats visibles). */
+  .dish-card-horizontal {
+    display: flex;
+    flex-direction: row;
+    gap: 0.75rem;
+    align-items: center;
+    height: 110px;
+    border-radius: var(--radius-sm);
+  }
+  .dish-card-horizontal .dish-thumb {
+    width: 96px;
+    height: 96px;
+    min-width: 96px;
+    min-height: 96px;
+    border-radius: var(--radius-sm);
+    background: var(--bg-muted);
+    border: 1px solid var(--border);
+    overflow: hidden;
+    flex: 0 0 auto;
+  }
+  .dish-card-horizontal .dish-thumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+  .dish-card-horizontal .dish-body {
+    flex: 1;
+    min-width: 0;
+    padding: 0.25rem 0;
+  }
+  .dish-card-horizontal .dish-name {
+    margin: 0 0 0.15rem;
+    font-size: 1rem;
+    font-weight: 700;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .dish-card-horizontal .dish-price {
+    font-family: var(--font-heading);
+    font-weight: 800;
+    color: var(--text);
+  }
+  .dish-card-horizontal .dish-actions {
+    flex: 0 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+  }
+  .dish-card-horizontal .dish-actions .btn {
+    min-height: 34px;
+    min-width: 34px;
+    padding: 0 0.4rem;
+    font-size: 1rem;
+  }
+  .dish-card-horizontal .dish-actions .btn-primary {
+    min-height: 34px;
+    padding: 0 0.7rem;
+    font-size: 0.9rem;
+  }
+  .dish-card-horizontal .dish-actions .btn-secondary {
+    min-height: 34px;
+    min-width: 34px;
+    padding: 0 0.4rem;
+    font-size: 1rem;
   }
 }

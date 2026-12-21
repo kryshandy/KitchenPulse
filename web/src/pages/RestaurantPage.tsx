@@ -3,7 +3,7 @@ import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { useTheme } from '../app/ThemeContext';
 import { useNotifications } from '../app/NotificationsContext';
 import { api, getErrorMessage } from '../lib/api';
-import { cartCount, cartTotalXaf, clearCart, readCart, writeCart } from '../lib/cart';
+import { cartTotalXaf, clearCart, readCart, writeCart } from '../lib/cart';
 import { formatXaf } from '../lib/format';
 import { isValidTableToken, readTableToken, writeTableToken } from '../lib/storage';
 import { rememberTrackToken } from '../lib/track';
@@ -58,6 +58,31 @@ export function RestaurantPage() {
 
   // Tous les hooks doivent être appelés avant tout return conditionnel.
   const allDishes = useMemo(() => menu.flatMap((c) => c.dishes), [menu]);
+
+  // L'onglet actif suit le défilement manuel grâce à un IntersectionObserver.
+  useEffect(() => {
+    if (menu.length === 0) return;
+    if (typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const visible = entries
+          .filter((e) => e.isIntersecting)
+          .sort((a, b) => b.boundingClientRect.y - a.boundingClientRect.y);
+        if (visible.length > 0) {
+          const id = visible[0].target.getAttribute('id')?.replace('category-', '');
+          if (id && id !== activeCategory) {
+            setActiveCategory(id);
+          }
+        }
+      },
+      { root: null, rootMargin: '-90px 0% -60% 0%', threshold: 0 },
+    );
+    menu.forEach((c) => {
+      const el = document.getElementById(`category-${c.id}`);
+      if (el) observer.observe(el);
+    });
+    return () => observer.disconnect();
+  }, [menu, activeCategory]);
 
   useEffect(() => {
     // Thème restaurant: l'API publique n'expose pas les couleurs. Réinitialise à la sortie.
@@ -293,25 +318,32 @@ export function RestaurantPage() {
             </div>
           </div>
 
-          {/* Plats */}
-          <div style={{ display: 'grid', gap: '1rem', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))' }}>
+          {/* Plats : chaque catégorie est un vrai bloc (titre + grille) avec scroll-margin-top
+               pour que le titre ne soit pas caché sous les onglets. */}
+          <div style={{ display: 'grid', gap: '1.5rem' }}>
             {menu.map((category) => (
               <section
                 key={category.id}
                 id={`category-${category.id}`}
+                className="category-section"
                 ref={(el) => el && categorySectionRefs.current.set(category.id, el as HTMLDivElement)}
-                style={{ display: 'contents' }}
+                style={{
+                  display: 'block',
+                  scrollMarginTop: '80px',
+                }}
               >
                 <h2 style={{ margin: '0 0 0.75rem', fontSize: '1.25rem', paddingLeft: '0.25rem' }}>{category.name}</h2>
-                {category.dishes.map((dish) => (
-                  <DishCard
-                    key={dish.id}
-                    dish={dish}
-                    quantity={lineFor(dish.id)?.quantity ?? 0}
-                    onAdd={addDish}
-                    onDecrement={removeFromCart}
-                  />
-                ))}
+                <div style={{ display: 'grid', gap: '1rem', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))' }}>
+                  {category.dishes.map((dish) => (
+                    <DishCard
+                      key={dish.id}
+                      dish={dish}
+                      quantity={lineFor(dish.id)?.quantity ?? 0}
+                      onAdd={addDish}
+                      onDecrement={removeFromCart}
+                    />
+                  ))}
+                </div>
               </section>
             ))}
           </div>
