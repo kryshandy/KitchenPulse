@@ -1,4 +1,4 @@
-﻿import { useEffect, useMemo, useState } from 'react';
+﻿import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { useTheme } from '../app/ThemeContext';
 import { useNotifications } from '../app/NotificationsContext';
@@ -8,8 +8,11 @@ import { formatXaf } from '../lib/format';
 import { isValidTableToken, readTableToken, writeTableToken } from '../lib/storage';
 import { rememberTrackToken } from '../lib/track';
 import { useAsyncData } from '../hooks/useAsyncData';
-import type { CartLine, CreatedOrder, MenuCategory, RestaurantPublic, RestaurantPublicApi, ServiceType } from '../lib/types';
+import { CartDrawer } from '../components/CartDrawer';
+import { DishCard } from '../components/DishCard';
+import type { CartLine, CreatedOrder, MenuDish, MenuCategory, RestaurantPublicApi, ServiceType } from '../lib/types';
 import { toRestaurantPublic } from '../lib/types';
+import { fr } from '../i18n/fr';
 
 interface CreatedOrderState {
   order: CreatedOrder;
@@ -37,9 +40,20 @@ export function RestaurantPage() {
   const restaurant = restaurantQuery.data;
   const menu = menuQuery.data?.menu ?? [];
 
+  const cartRef = useRef<CartLine[]>(readCart(slug));
+  const [cart, setCart] = useState<CartLine[]>(cartRef.current);
+  const [cartOpen, setCartOpen] = useState(false);
+  const [serviceType, setServiceType] = useState<ServiceType | ''>('');
+  const [guestName, setGuestName] = useState('');
+  const [contactPhone, setContactPhone] = useState('');
+  const [deliveryAddress, setDeliveryAddress] = useState('');
+  const [notes, setNotes] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [created, setCreated] = useState<CreatedOrderState | null>(null);
+
   useEffect(() => {
-    // Thème restaurant: on ne peut appliquer que si on a les couleurs; API publique ne les expose pas.
-    // On réinitialise en quittant la page.
+    // Thème restaurant: l'API publique n'expose pas les couleurs. Réinitialise à la sortie.
     return () => setRestaurantTheme(null);
   }, [setRestaurantTheme]);
 
@@ -57,22 +71,18 @@ export function RestaurantPage() {
     return readTableToken(slug);
   }, [searchParams, slug]);
 
-  const [cart, setCart] = useState<CartLine[]>(() => readCart(slug));
+  // Synchronise le panier avec le localStorage quand le slug change.
   useEffect(() => {
-    setCart(readCart(slug));
+    const next = readCart(slug);
+    cartRef.current = next;
+    setCart(next);
   }, [slug]);
+
+  // Persiste le panier à chaque changement.
   useEffect(() => {
+    cartRef.current = cart;
     writeCart(slug, cart);
   }, [slug, cart]);
-
-  const [serviceType, setServiceType] = useState<ServiceType | ''>('');
-  const [guestName, setGuestName] = useState('');
-  const [contactPhone, setContactPhone] = useState('');
-  const [deliveryAddress, setDeliveryAddress] = useState('');
-  const [notes, setNotes] = useState('');
-  const [submitting, setSubmitting] = useState(false);
-  const [submitError, setSubmitError] = useState<string | null>(null);
-  const [created, setCreated] = useState<CreatedOrderState | null>(null);
 
   const availableServiceTypes = useMemo(() => {
     if (!restaurant) return [] as ServiceType[];
@@ -90,21 +100,30 @@ export function RestaurantPage() {
     }
   }, [availableServiceTypes, serviceType, tableToken]);
 
-  function addDish(dish: { id: string; name: string; priceXaf: number }) {
+  const lineFor = useCallback(
+    (dishId: string) => cart.find((l) => l.dishId === dishId),
+    [cart],
+  );
+
+  const addDish = useCallback((dish: MenuDish) => {
     setCart((current) => {
       const found = current.find((l) => l.dishId === dish.id);
       if (found) return current.map((l) => (l.dishId === dish.id ? { ...l, quantity: l.quantity + 1 } : l));
       return [...current, { dishId: dish.id, name: dish.name, priceXaf: dish.priceXaf, quantity: 1 }];
     });
-  }
+  }, []);
 
-  function changeQty(dishId: string, delta: number) {
+  const changeQty = useCallback((dishId: string, delta: number) => {
     setCart((current) =>
       current
         .map((l) => (l.dishId === dishId ? { ...l, quantity: l.quantity + delta } : l))
         .filter((l) => l.quantity > 0),
     );
-  }
+  }, []);
+
+  const removeFromCart = useCallback((dishId: string) => {
+    setCart((current) => current.filter((l) => l.dishId !== dishId));
+  }, []);
 
   async function submitOrder() {
     if (!restaurant) return;
@@ -146,6 +165,7 @@ export function RestaurantPage() {
       rememberTrackToken(slug, res.order.trackToken);
       clearCart(slug);
       setCart([]);
+      setCartOpen(false);
       setCreated({ order: res.order, slug });
       notify('success', `Commande ${res.order.number} envoyée.`);
     } catch (err) {
@@ -175,13 +195,13 @@ export function RestaurantPage() {
   if (created) {
     return (
       <div className="container page-enter stack">
-        <div className="card state-card stack">
-          <h1 style={{ margin: 0 }}>Commande confirmée</h1>
-          <p style={{ margin: 0 }}><strong>Numéro :</strong> {created.order.number}</p>
-          <p style={{ margin: 0 }}><strong>Statut :</strong> {labelStatus(created.order.status)}</p>
-          <p style={{ margin: 0 }}><strong>Total :</strong> {formatXaf(created.order.totalXaf)}</p>
-          <p className="muted" style={{ margin: 0 }}>Conservez le lien de suivi. Il vous permet de suivre la commande sans compte.</p>
-          <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
+        <div className="card state-card stack" style={{ textAlign: 'center' }}>
+          <h1 style={{ margin: 0, fontSize: '2rem' }}>Commande confirmée</h1>
+          <p style={{ margin: '0.5rem 0 0' }}><strong>Numéro :</strong> {created.order.number}</p>
+          <p style={{ margin: '0.25rem 0 0' }}><strong>Statut :</strong> {labelStatus(created.order.status)}</p>
+          <p style={{ margin: '0.25rem 0 0' }}><strong>Total :</strong> {formatXaf(created.order.totalXaf)}</p>
+          <p className="muted" style={{ margin: '1rem 0 0' }}>Conservez le lien de suivi. Il vous permet de suivre la commande sans compte.</p>
+          <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', justifyContent: 'center', marginTop: '1rem' }}>
             <Link className="btn btn-primary" to={`/r/${encodeURIComponent(slug)}/suivi/${encodeURIComponent(created.order.trackToken)}`}>Suivre la commande</Link>
             <Link className="btn btn-secondary" to={`/r/${encodeURIComponent(slug)}`}>Retour au menu</Link>
           </div>
@@ -190,110 +210,173 @@ export function RestaurantPage() {
     );
   }
 
+  const allDishes = useMemo(() => menu.flatMap((c) => c.dishes), [menu]);
+  const activeTabId = useMemo(() => (menu[0]?.id ?? null), [menu]);
+
   return (
-    <div className="container page-enter stack">
-      <div className="page-header">
-        <p className="muted" style={{ margin: 0 }}><Link to="/">Restaurants</Link> / {restaurant.name}</p>
-        <h1>{restaurant.name}</h1>
-        <p className="muted">{restaurant.city ?? 'Ville non renseignée'}{restaurant.address ? ` · ${restaurant.address}` : ''}</p>
-        {tableToken ? <p className="muted">Table détectée (QR code). Vous pouvez commander sur place.</p> : null}
-      </div>
-
-      <div style={{ display: 'grid', gap: '1rem', gridTemplateColumns: 'minmax(0, 2fr) minmax(0, 1fr)' }}>
-        <div className="stack">
-          {menu.length === 0 ? (
-            <div className="card empty-state"><p className="muted" style={{ margin: 0 }}>Le menu n’est pas encore disponible.</p></div>
-          ) : menu.map((category) => (
-            <section key={category.id} className="card" style={{ padding: '1rem' }}>
-              <h2 style={{ marginTop: 0 }}>{category.name}</h2>
-              <div className="stack">
-                {category.dishes.map((dish) => (
-                  <div key={dish.id} style={{ display: 'flex', justifyContent: 'space-between', gap: '1rem', alignItems: 'flex-start', borderTop: '1px solid var(--border)', paddingTop: '0.75rem' }}>
-                    <div style={{ display: 'flex', gap: '0.75rem' }}>
-                      {dish.imageUrl ? (
-                        <img src={dish.imageUrl} alt="" width={72} height={72} loading="lazy" style={{ width: 72, height: 72, borderRadius: 12, objectFit: 'cover', border: '1px solid var(--border)', flex: '0 0 auto' }} />
-                      ) : null}
-                      <div>
-                        <p style={{ margin: 0, fontWeight: 700 }}>{dish.name}</p>
-                        {dish.description ? <p className="muted" style={{ margin: '0.2rem 0 0' }}>{dish.description}</p> : null}
-                        <p style={{ margin: '0.35rem 0 0', fontWeight: 600 }}>{formatXaf(dish.priceXaf)}</p>
-                      </div>
-                    </div>
-                    <button type="button" className="btn btn-secondary" onClick={() => addDish(dish)} aria-label={`Ajouter ${dish.name} au panier`}>
-                      Ajouter
-                    </button>
-                  </div>
-                ))}
-              </div>
-            </section>
-          ))}
+    <div className="container page-enter stack" style={{ paddingBottom: '9rem' }}>
+      <header className="page-header" style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+        <Link to="/" style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem', color: 'var(--text-muted)', fontWeight: 700, fontSize: '0.95rem', marginBottom: '0.25rem' }}>
+          ← {fr.nav.directory}
+        </Link>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+          <LogoOrInitialsInline logoKey={null} name={restaurant.name} />
+          <div>
+            <h1 style={{ margin: 0, fontSize: '1.75rem' }}>{restaurant.name}</h1>
+            <p className="muted" style={{ margin: '0.15rem 0 0' }}>{restaurant.city ?? 'Ville non renseignée'}{restaurant.address ? ` · ${restaurant.address}` : ''}</p>
+          </div>
+          {tableToken && <span style={{ background: 'var(--success-soft)', color: 'var(--success)', borderRadius: 9999, padding: '0.2rem 0.6rem', fontSize: '0.85rem', fontWeight: 700 }}>Table détectée</span>}
         </div>
+      </header>
 
-        <div className="stack">
-          <section className="card" style={{ padding: '1rem', position: 'sticky', top: 88 }}>
-            <h2 style={{ marginTop: 0 }}>Votre commande</h2>
-            {cart.length === 0 ? (
-              <p className="muted">Votre panier est vide.</p>
-            ) : (
-              <div className="stack">
-                {cart.map((line) => (
-                  <div key={line.dishId} style={{ display: 'grid', gap: '0.35rem', borderTop: '1px solid var(--border)', paddingTop: '0.75rem' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', gap: '0.5rem' }}>
-                      <span style={{ fontWeight: 600 }}>{line.name}</span>
-                      <span>{formatXaf(line.priceXaf * line.quantity)}</span>
-                    </div>
-                    <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
-                      <button type="button" className="btn btn-secondary" aria-label={`Retirer un ${line.name}`} onClick={() => changeQty(line.dishId, -1)} style={{ minWidth: 44 }}>-</button>
-                      <span aria-label={`Quantité ${line.quantity}`}>{line.quantity}</span>
-                      <button type="button" className="btn btn-secondary" aria-label={`Ajouter un ${line.name}`} onClick={() => changeQty(line.dishId, 1)} style={{ minWidth: 44 }}>+</button>
-                    </div>
-                  </div>
-                ))}
-                <p style={{ margin: 0, fontWeight: 700 }}>Total : {formatXaf(cartTotalXaf(cart))} ({cartCount(cart)} article(s))</p>
-              </div>
-            )}
-
-            <hr style={{ border: 0, borderTop: '1px solid var(--border)', margin: '1rem 0' }} />
-
-            <div className="stack">
-              <div className="field">
-                <label htmlFor="serviceType">Mode de service</label>
-                <select id="serviceType" className="select" value={serviceType} onChange={(e) => setServiceType(e.target.value as ServiceType)}>
-                  {availableServiceTypes.map((type) => (
-                    <option key={type} value={type}>{labelServiceType(type)}</option>
-                  ))}
-                </select>
-              </div>
-              <div className="field">
-                <label htmlFor="guestName">Nom (facultatif)</label>
-                <input id="guestName" className="input" value={guestName} onChange={(e) => setGuestName(e.target.value)} autoComplete="name" />
-              </div>
-              {(serviceType === 'takeaway' || serviceType === 'delivery') ? (
-                <div className="field">
-                  <label htmlFor="contactPhone">Téléphone</label>
-                  <input id="contactPhone" className="input" value={contactPhone} onChange={(e) => setContactPhone(e.target.value)} autoComplete="tel" />
-                </div>
-              ) : null}
-              {serviceType === 'delivery' ? (
-                <div className="field">
-                  <label htmlFor="deliveryAddress">Adresse de livraison</label>
-                  <textarea id="deliveryAddress" className="textarea" value={deliveryAddress} onChange={(e) => setDeliveryAddress(e.target.value)} />
-                </div>
-              ) : null}
-              <div className="field">
-                <label htmlFor="notes">Note (facultatif)</label>
-                <textarea id="notes" className="textarea" value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={500} />
-              </div>
-              {submitError ? <p className="error-text" role="alert">{submitError}</p> : null}
-              <button type="button" className="btn btn-primary" disabled={submitting || cart.length === 0} onClick={() => void submitOrder()}>
-                {submitting ? 'Envoi…' : 'Passer la commande'}
-              </button>
+      {menu.length === 0 ? (
+        <div className="card empty-state" style={{ textAlign: 'center', padding: '3rem 1rem' }}>
+          <h2 style={{ margin: '0 0 0.5rem' }}>Le menu n’est pas encore disponible.</h2>
+          <p className="muted" style={{ margin: 0 }}>Revenez plus tard pour passer commande.</p>
+        </div>
+      ) : (
+        <>
+          {/* Catégories en onglets fixes, défilables sur mobile */}
+          <div style={{ borderBottom: '1px solid var(--border)', marginBottom: '1rem', overflowX: 'auto', width: '100%' }}>
+            <div style={{ display: 'flex', gap: 0, minWidth: 'max-content' }}>
+              {menu.map((category) => (
+                <button
+                  key={category.id}
+                  type="button"
+                  onClick={() => {}}
+                  style={{
+                    flex: '0 0 auto',
+                    padding: '0.75rem 1rem',
+                    borderBottom: `2px solid ${activeTabId === category.id ? 'var(--accent)' : 'transparent'}`,
+                    border: 'none',
+                    background: 'transparent',
+                    color: activeTabId === category.id ? 'var(--text)' : 'var(--text-muted)',
+                    fontFamily: 'var(--font-heading)',
+                    fontWeight: 800,
+                    fontSize: '0.95rem',
+                    cursor: 'pointer',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  {category.name}
+                </button>
+              ))}
             </div>
-          </section>
+          </div>
+
+          {/* Plats */}
+          <div style={{ display: 'grid', gap: '1rem', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))' }}>
+            {menu.map((category) => (
+              <section key={category.id} style={{ display: 'contents' }}>
+                {category.dishes.map((dish) => (
+                  <DishCard
+                    key={dish.id}
+                    dish={dish}
+                    quantity={lineFor(dish.id)?.quantity ?? 0}
+                    onAdd={addDish}
+                    onRemove={removeFromCart}
+                  />
+                ))}
+              </section>
+            ))}
+          </div>
+
+          {/* Panier toujours accessible (barre mobile + tiroir) */}
+          <div style={{ position: 'fixed', bottom: 0, left: 0, right: 0, background: 'var(--bg-elevated)', borderTop: '1px solid var(--border)', zIndex: 55, padding: '0.75rem 1rem' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.75rem' }}>
+              <div>
+                <p style={{ margin: 0, fontWeight: 800, fontSize: '0.95rem' }}>Votre panier</p>
+                <p className="muted" style={{ margin: 0, fontSize: '0.85rem' }}>{cart.length} article{cart.length > 1 ? 's' : ''}</p>
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                <span style={{ fontWeight: 800, fontSize: '1.1rem' }}>{formatXaf(cartTotalXaf(cart))}</span>
+                <button type="button" className="btn btn-primary" disabled={cart.length === 0} onClick={() => setCartOpen(true)} style={{ minHeight: 44, padding: '0 1rem', fontSize: '0.95rem' }}>
+                  Commander
+                </button>
+              </div>
+            </div>
+          </div>
+          <CartDrawer
+            lines={cart}
+            onChangeQty={changeQty}
+            onRemove={removeFromCart}
+            onCheckout={() => { setCartOpen(false); }}
+            open={cartOpen}
+            onClose={() => setCartOpen(false)}
+          />
+        </>
+      )}
+
+      {/* Formulaire de commande (glissant, en dessous du panier sur mobile) */}
+      <div className="card" style={{ marginTop: '1rem', border: 'none', boxShadow: 'none', background: 'transparent' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', padding: '1rem', borderBottom: '1px solid var(--border)' }}>
+          <h2 style={{ margin: 0, fontSize: '1.25rem' }}>Détails de la commande</h2>
+          <button type="button" className="btn btn-secondary" style={{ minHeight: 36, padding: '0 0.75rem', fontSize: '0.9rem' }} onClick={() => setCartOpen(false)}>
+            Masquer
+          </button>
+        </div>
+        <div style={{ padding: '0 1rem 1rem' }}>
+          <div className="field">
+            <label htmlFor="serviceType">Mode de service</label>
+            <select id="serviceType" className="select" value={serviceType} onChange={(e) => setServiceType(e.target.value as ServiceType)}>
+              <option value="">Choisir</option>
+              {availableServiceTypes.map((type) => (
+                <option key={type} value={type}>{labelServiceType(type)}</option>
+              ))}
+            </select>
+          </div>
+          <div className="field">
+            <label htmlFor="guestName">Nom (facultatif)</label>
+            <input id="guestName" className="input" value={guestName} onChange={(e) => setGuestName(e.target.value)} autoComplete="name" />
+          </div>
+          {(serviceType === 'takeaway' || serviceType === 'delivery') && (
+            <div className="field">
+              <label htmlFor="contactPhone">Téléphone</label>
+              <input id="contactPhone" className="input" value={contactPhone} onChange={(e) => setContactPhone(e.target.value)} autoComplete="tel" />
+            </div>
+          )}
+          {serviceType === 'delivery' && (
+            <div className="field">
+              <label htmlFor="deliveryAddress">Adresse de livraison</label>
+              <textarea id="deliveryAddress" className="textarea" value={deliveryAddress} onChange={(e) => setDeliveryAddress(e.target.value)} />
+            </div>
+          )}
+          <div className="field">
+            <label htmlFor="notes">Note (facultatif)</label>
+            <textarea id="notes" className="textarea" value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={500} />
+          </div>
+          {submitError && <p className="error-text" role="alert" style={{ margin: '0.5rem 0 0' }}>{submitError}</p>}
+          <button type="button" className="btn btn-primary" disabled={submitting || cart.length === 0 || !serviceType} onClick={() => void submitOrder()} style={{ width: '100%', minHeight: 52, marginTop: '0.5rem' }}>
+            {submitting ? 'Envoi…' : 'Passer la commande'}
+          </button>
         </div>
       </div>
 
-      <style>{`@media (max-width: 900px){ .container > div[style*="grid-template-columns"]{grid-template-columns: 1fr !important;} }`}</style>
+      <style>{`
+        @media (max-width: 719px) {
+          .container { padding-bottom: 0; }
+        }
+      `}</style>
+    </div>
+  );
+}
+
+function LogoOrInitialsInline({ logoKey, name }: { logoKey: string | null; name: string }) {
+  if (logoKey) {
+    return (
+      <img
+        src={`/uploads/${logoKey}`}
+        alt=""
+        width={40}
+        height={40}
+        style={{ width: 40, height: 40, borderRadius: 10, objectFit: 'cover', border: '1px solid var(--border)', flex: '0 0 auto' }}
+        loading="lazy"
+      />
+    );
+  }
+  return (
+    <div style={{ width: 40, height: 40, borderRadius: 10, background: 'var(--accent-soft)', color: '#2E240A', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontFamily: 'var(--font-heading)', fontWeight: 800, fontSize: '1.1rem', flex: '0 0 auto' }}>
+      {name.slice(0, 1).toUpperCase()}
     </div>
   );
 }
