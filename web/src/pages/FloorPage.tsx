@@ -1,25 +1,35 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { api, getErrorMessage } from '../lib/api';
-import { formatDateTime, formatXaf } from '../lib/format';
+import { formatXaf } from '../lib/format';
 import { realtime } from '../lib/socket';
+import { useMediaQuery } from '../lib/useMediaQuery';
+import { OrderTicket } from '../components/OrderTicket';
 import type { BoardOrder, OrderStatus } from '../lib/types';
 
+const STATUS_ORDER: OrderStatus[] = ['ready', 'served'];
 const STATUS_LABELS: Record<string, string> = {
-  received: 'Reçue', preparing: 'En préparation', ready: 'Prête', served: 'Servie', closed: 'Clôturée', cancelled: 'Annulée',
+  ready: 'Prêtes',
+  served: 'À encaisser',
 };
 
 export function FloorPage() {
   const { slug = '' } = useParams<{ slug: string }>();
+  const isMobile = useMediaQuery('(max-width: 719px)');
   const [orders, setOrders] = useState<BoardOrder[]>([]);
+  const [activeTab, setActiveTab] = useState<OrderStatus>('ready');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [busyId, setBusyId] = useState<string | null>(null);
+  const [busyIds, setBusyIds] = useState<Set<string>>(new Set());
 
   const load = useCallback(async () => {
     setError(null);
     try {
-      const res = await api.get<{ orders: BoardOrder[] }>(`/api/v1/r/${encodeURIComponent(slug)}/orders/board?statuses=ready,served`, { auth: true });
+      const statuses = STATUS_ORDER.join(',');
+      const res = await api.get<{ orders: BoardOrder[] }>(
+        `/api/v1/r/${encodeURIComponent(slug)}/orders/board?statuses=${statuses}`,
+        { auth: true },
+      );
       setOrders(res.orders);
     } catch (err) {
       setError(getErrorMessage(err));
@@ -28,30 +38,45 @@ export function FloorPage() {
     }
   }, [slug]);
 
-  useEffect(() => { setLoading(true); void load(); }, [load]);
+  useEffect(() => {
+    setLoading(true);
+    void load();
+  }, [load]);
 
   useEffect(() => {
-    realtime.connect(true);
+    const socket = realtime.connect(true);
     void realtime.joinRestaurant(slug);
     const refresh = () => { void load(); };
     const offStatus = realtime.on('order:status', refresh);
     const offPay = realtime.on('payment:update', refresh);
-    const offReconnect = realtime.onReconnect(() => { void realtime.joinRestaurant(slug); refresh(); });
-    return () => { offStatus(); offPay(); offReconnect(); };
+    const offReconnect = realtime.onReconnect(() => {
+      void realtime.joinRestaurant(slug);
+      refresh();
+    });
+    return () => {
+      offStatus();
+      offPay();
+      offReconnect();
+      void socket;
+    };
   }, [slug, load]);
 
   async function markServed(order: BoardOrder) {
-    setBusyId(order.id);
+    setBusyIds((prev) => new Set([...prev, order.id]));
     try {
       await api.patch(`/api/v1/r/${encodeURIComponent(slug)}/orders/${encodeURIComponent(order.id)}/status`, { status: 'served' }, { auth: true });
       await load();
-    } catch (err) { setError(getErrorMessage(err)); } finally { setBusyId(null); }
+    } catch (err) {
+      setError(getErrorMessage(err));
+    } finally {
+      setBusyIds((prev) => { const next = new Set(prev); next.delete(order.id); return next; });
+    }
   }
 
   async function createAndConfirmCash(order: BoardOrder) {
-    setBusyId(order.id);
+    setBusyIds((prev) => new Set([...prev, order.id]));
     try {
-      const idempotencyKey = (typeof crypto !== 'undefined' && crypto.randomUUID) ? crypto.randomUUID() : `cash_${order.id}_${Date.now()}`;
+      const idempotencyKey = typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `cash_${order.id}_${Date.now()}`;
       const created = await api.post<{ payment: { id: string } }>(
         `/api/v1/r/${encodeURIComponent(slug)}/orders/${encodeURIComponent(order.id)}/payments`,
         { method: 'cash', idempotencyKey },
@@ -59,49 +84,110 @@ export function FloorPage() {
       );
       await api.patch(`/api/v1/r/${encodeURIComponent(slug)}/payments/${encodeURIComponent(created.payment.id)}/confirm`, {}, { auth: true });
       await load();
-    } catch (err) { setError(getErrorMessage(err)); } finally { setBusyId(null); }
+    } catch (err) {
+      setError(getErrorMessage(err));
+    } finally {
+      setBusyIds((prev) => { const next = new Set(prev); next.delete(order.id); return next; });
+    }
   }
 
-  const groups = useMemo(() => {
-    const by: Record<string, BoardOrder[]> = { ready: [], served: [] };
-    for (const o of orders) { (by[o.status] ??= []).push(o); }
-    return by;
+  const filtered = useMemo(() => orders.filter((o) => o.status === activeTab), [orders, activeTab]);
+  const counts = useMemo(() => {
+    const c: Record<OrderStatus, number> = { received: 0, preparing: 0, ready: 0, served: 0, closed: 0, cancelled: 0 };
+    for (const o of orders) { if (c[o.status] !== undefined) c[o.status] += 1; }
+    return c;
   }, [orders]);
 
-  return (
-    <div className="container page-enter stack">
-      <div className="page-header">
-        <h1>Service / Caisse</h1>
-        <p className="muted">Commandes prêtes à servir et encaissement.</p>
+  if (loading) {
+    return <div className="container loading-state" aria-busy="true"><div className="spinner" aria-hidden="true" /><p>Chargement…</p></div>;
+  }
+  if (error) {
+    return (
+      <div className="container page-enter">
+        <div className="card error-state" role="alert">
+          <p>{error}</p>
+          <button type="button" className="btn btn-secondary" onClick={() => void load()}>Réessayer</button>
+        </div>
       </div>
+    );
+  }
+
+  return (
+    <div className="container page-enter stack" style={{ paddingBottom: '9rem' }}>
+      <header className="page-header" style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+        <h1 style={{ margin: 0, fontSize: '1.75rem' }}>Service / Caisse</h1>
+        <p className="muted" style={{ margin: 0 }}>Commandes prêtes à servir et encaissement.</p>
+      </header>
+
       {error ? <div className="card error-state" role="alert"><p>{error}</p><button className="btn btn-secondary" type="button" onClick={() => void load()}>Réessayer</button></div> : null}
-      {loading ? <div className="card loading-state" aria-busy="true"><div className="spinner" aria-hidden="true" /><p>Chargement…</p></div> : null}
-      <div style={{ display: 'grid', gap: '1rem', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))' }}>
-        {(['ready', 'served'] as const).map((status) => (
-          <section key={status} className="card" style={{ padding: '1rem' }}>
-            <h2 style={{ marginTop: 0 }}>{STATUS_LABELS[status]} ({(groups[status] ?? []).length})</h2>
-            <div className="stack">
-              {(groups[status] ?? []).length === 0 ? <p className="muted">Aucune commande.</p> : (groups[status] ?? []).map((order) => (
-                <article key={order.id} className="card" style={{ padding: '0.85rem', boxShadow: 'none' }}>
-                  <div className="stack" style={{ gap: '0.5rem' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', gap: '0.5rem' }}>
-                      <strong>{order.number}</strong>
-                      <span className="muted">{formatDateTime(order.createdAt)}</span>
-                    </div>
-                    <p className="muted" style={{ margin: 0 }}>{order.serviceType === 'dine_in' ? `Table ${order.tableNumber ?? '?'}` : order.serviceType === 'takeaway' ? 'À emporter' : 'Livraison'}{order.guestName ? ` · ${order.guestName}` : ''}</p>
-                    <ul style={{ margin: 0, paddingLeft: '1.1rem' }}>{order.items.map((item, idx) => <li key={`${order.id}-${idx}`}>{item.quantity} × {item.name}</li>)}</ul>
-                    {status === 'ready' ? (
-                      <button type="button" className="btn btn-primary" disabled={busyId === order.id} onClick={() => void markServed(order)}>{busyId === order.id ? '...' : 'Marquer servie'}</button>
-                    ) : (
-                      <button type="button" className="btn btn-primary" disabled={busyId === order.id} onClick={() => void createAndConfirmCash(order)}>{busyId === order.id ? '...' : 'Encaisser (cash)'}</button>
-                    )}
-                  </div>
-                </article>
+
+      {isMobile ? (
+        <>
+          <div style={{ overflowX: 'auto', width: '100%', scrollbarWidth: 'none', msOverflowStyle: 'none', marginBottom: '1rem' }}>
+            <div style={{ display: 'flex', gap: 0, minWidth: 'max-content' }}>
+              {STATUS_ORDER.map((status) => (
+                <button
+                  key={status}
+                  type="button"
+                  onClick={() => setActiveTab(status)}
+                  style={{
+                    flex: '0 0 auto',
+                    padding: '0.6rem 1rem',
+                    borderBottom: `3px solid ${activeTab === status ? 'var(--accent)' : 'transparent'}`,
+                    border: 'none',
+                    background: activeTab === status ? 'var(--accent-soft)' : 'transparent',
+                    color: activeTab === status ? 'var(--text)' : 'var(--text-muted)',
+                    fontFamily: 'var(--font-heading)',
+                    fontWeight: 800,
+                    fontSize: '0.95rem',
+                    cursor: 'pointer',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  {STATUS_LABELS[status]} ({counts[status] ?? 0})
+                </button>
               ))}
             </div>
-          </section>
-        ))}
-      </div>
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+            {filtered.map((order) => (
+              <OrderTicket
+                key={order.id}
+                order={order}
+                actionLabel={order.status === 'ready' ? 'Marquer servie' : 'Encaisser (cash)'}
+                onAction={() => (order.status === 'ready' ? void markServed(order) : void createAndConfirmCash(order))}
+                busy={busyIds.has(order.id)}
+              />
+            ))}
+            {filtered.length === 0 && <p className="muted" style={{ textAlign: 'center', padding: '1rem' }}>Aucune commande.</p>}
+          </div>
+        </>
+      ) : (
+        <div style={{ display: 'grid', gap: '1rem', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))' }}>
+          {STATUS_ORDER.map((status) => (
+            <section key={status} className="card" style={{ padding: '1rem', display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.25rem' }}>
+                <span style={{ fontWeight: 800, fontSize: '1.1rem', color: 'var(--text)' }}>{STATUS_LABELS[status]}</span>
+                <span style={{ fontWeight: 700, color: 'var(--text-muted)', background: 'var(--bg-muted)', padding: '0.1rem 0.5rem', borderRadius: 9999, fontSize: '0.85rem' }}>
+                  {counts[status] ?? 0}
+                </span>
+              </div>
+              <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '0.5rem', overflowY: 'auto', minHeight: 0 }}>
+                {(orders.filter((o) => o.status === status)).map((order) => (
+                  <OrderTicket
+                    key={order.id}
+                    order={order}
+                    actionLabel={order.status === 'ready' ? 'Marquer servie' : 'Encaisser (cash)'}
+                    onAction={() => (order.status === 'ready' ? void markServed(order) : void createAndConfirmCash(order))}
+                    busy={busyIds.has(order.id)}
+                  />
+                ))}
+                {(orders.filter((o) => o.status === status)).length === 0 && <p className="muted" style={{ fontSize: '0.9rem' }}>Aucune.</p>}
+              </div>
+            </section>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
