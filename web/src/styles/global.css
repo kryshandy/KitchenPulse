@@ -91,6 +91,7 @@ h6 {
   font-weight: 700;
   letter-spacing: -0.02em;
   line-height: 1.2;
+  color: var(--text);
 }
 
 h1 {
@@ -106,8 +107,12 @@ h3 {
 }
 
 a {
-  color: var(--accent-strong);
+  color: #8A5A00;
   text-decoration: none;
+}
+
+a:hover {
+  color: var(--accent-strong);
 }
 
 button,

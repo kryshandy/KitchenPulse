@@ -32,38 +32,34 @@ export function DirectoryPage() {
     }
   }, [loading, error, query, filtered.length, filtered[0]?.slug, navigate]);
 
-  if (loading) {
-    return (
-      <div className="container page-enter stack">
+  const results = (
+    <>
+      {loading ? (
         <div className="card loading-state" aria-busy="true">
           <div className="spinner" aria-hidden="true" />
           <p>{fr.states.loading}</p>
         </div>
-      </div>
-    );
-  }
-  if (error) {
-    return (
-      <div className="container page-enter stack">
+      ) : error ? (
         <div className="card error-state" role="alert">
           <p>{getErrorMessage(error)}</p>
           <button type="button" className="btn btn-secondary" onClick={() => void reload()}>{fr.actions.retry}</button>
         </div>
-      </div>
-    );
-  }
-  if (filtered.length === 0) {
-    return (
-      <div className="container page-enter stack">
+      ) : filtered.length === 0 ? (
         <div className="card empty-state" style={{ textAlign: 'center', padding: '3rem 1rem' }}>
           <h2 style={{ margin: '0 0 0.5rem' }}>Aucun restaurant trouvé</h2>
           <p className="muted" style={{ margin: 0 }}>
             Essayez un autre terme de recherche ou revenez plus tard.
           </p>
         </div>
-      </div>
-    );
-  }
+      ) : (
+        <div style={{ display: 'grid', gap: '1rem', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))' }}>
+          {filtered.map((r) => (
+            <RestaurantCard key={r.slug} restaurant={r} />
+          ))}
+        </div>
+      )}
+    </>
+  );
 
   return (
     <div className="container page-enter stack">
@@ -94,15 +90,7 @@ export function DirectoryPage() {
         </div>
       </div>
 
-      <div className="muted" style={{ marginBottom: '0.5rem' }}>
-        {filtered.length} restaurant{filtered.length > 1 ? 's' : ''} disponible{filtered.length > 1 ? 's' : ''}
-      </div>
-
-      <div style={{ display: 'grid', gap: '1rem', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))' }}>
-        {filtered.map((r) => (
-          <RestaurantCard key={r.slug} restaurant={r} />
-        ))}
-      </div>
+      {results}
     </div>
   );
 }

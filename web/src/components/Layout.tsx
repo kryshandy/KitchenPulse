@@ -32,10 +32,18 @@ export function Layout() {
                   Menu
                 </NavLink>
               ) : null}
+              <NavLink to="/mes-commandes" className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}>
+                {fr.nav.myOrders}
+              </NavLink>
               {isAuthenticated ? (
-                <NavLink to="/compte" className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}>
-                  {fr.nav.account}
-                </NavLink>
+                <>
+                  <NavLink to="/compte" className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}>
+                    {fr.nav.account}
+                  </NavLink>
+                  <NavLink to="/creer-restaurant" className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}>
+                    {fr.nav.createRestaurant}
+                  </NavLink>
+                </>
               ) : (
                 <NavLink to="/connexion" className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}>
                   {fr.actions.login}
