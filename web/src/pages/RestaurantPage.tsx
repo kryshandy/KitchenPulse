@@ -43,6 +43,7 @@ export function RestaurantPage() {
   const cartRef = useRef<CartLine[]>(readCart(slug));
   const [cart, setCart] = useState<CartLine[]>(cartRef.current);
   const [cartOpen, setCartOpen] = useState(false);
+  const [activeCategory, setActiveCategory] = useState<string | null>(menu[0]?.id ?? null);
   const [serviceType, setServiceType] = useState<ServiceType | ''>('');
   const [guestName, setGuestName] = useState('');
   const [contactPhone, setContactPhone] = useState('');
@@ -51,6 +52,12 @@ export function RestaurantPage() {
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [created, setCreated] = useState<CreatedOrderState | null>(null);
+
+  const orderFormRef = useRef<HTMLDivElement>(null);
+  const categorySectionRefs = useRef<Map<string, HTMLDivElement>>(new Map());
+
+  // Tous les hooks doivent être appelés avant tout return conditionnel.
+  const allDishes = useMemo(() => menu.flatMap((c) => c.dishes), [menu]);
 
   useEffect(() => {
     // Thème restaurant: l'API publique n'expose pas les couleurs. Réinitialise à la sortie.
@@ -123,6 +130,18 @@ export function RestaurantPage() {
 
   const removeFromCart = useCallback((dishId: string) => {
     setCart((current) => current.filter((l) => l.dishId !== dishId));
+  }, []);
+
+  const scrollToCategory = useCallback((id: string) => {
+    const el = categorySectionRefs.current.get(id);
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    setActiveCategory(id);
+  }, []);
+
+  const scrollToOrderForm = useCallback(() => {
+    if (orderFormRef.current) {
+      orderFormRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
   }, []);
 
   async function submitOrder() {
@@ -210,9 +229,6 @@ export function RestaurantPage() {
     );
   }
 
-  const allDishes = useMemo(() => menu.flatMap((c) => c.dishes), [menu]);
-  const activeTabId = useMemo(() => (menu[0]?.id ?? null), [menu]);
-
   return (
     <div className="container page-enter stack" style={{ paddingBottom: '9rem' }}>
       <header className="page-header" style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
@@ -220,7 +236,7 @@ export function RestaurantPage() {
           ← {fr.nav.directory}
         </Link>
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-          <LogoOrInitialsInline logoKey={null} name={restaurant.name} />
+          <LogoOrInitialsInline name={restaurant.name} />
           <div>
             <h1 style={{ margin: 0, fontSize: '1.75rem' }}>{restaurant.name}</h1>
             <p className="muted" style={{ margin: '0.15rem 0 0' }}>{restaurant.city ?? 'Ville non renseignée'}{restaurant.address ? ` · ${restaurant.address}` : ''}</p>
@@ -236,57 +252,76 @@ export function RestaurantPage() {
         </div>
       ) : (
         <>
-          {/* Catégories en onglets fixes, défilables sur mobile */}
-          <div style={{ borderBottom: '1px solid var(--border)', marginBottom: '1rem', overflowX: 'auto', width: '100%' }}>
-            <div style={{ display: 'flex', gap: 0, minWidth: 'max-content' }}>
-              {menu.map((category) => (
-                <button
-                  key={category.id}
-                  type="button"
-                  onClick={() => {}}
-                  style={{
-                    flex: '0 0 auto',
-                    padding: '0.75rem 1rem',
-                    borderBottom: `2px solid ${activeTabId === category.id ? 'var(--accent)' : 'transparent'}`,
-                    border: 'none',
-                    background: 'transparent',
-                    color: activeTabId === category.id ? 'var(--text)' : 'var(--text-muted)',
-                    fontFamily: 'var(--font-heading)',
-                    fontWeight: 800,
-                    fontSize: '0.95rem',
-                    cursor: 'pointer',
-                    whiteSpace: 'nowrap',
-                  }}
-                >
-                  {category.name}
-                </button>
-              ))}
+          {/* Catégories en onglets fixes (sticky en haut), défilables sur mobile */}
+          <div
+            style={{
+              position: 'sticky',
+              top: 0,
+              zIndex: 10,
+              background: 'var(--bg)',
+              borderBottom: '1px solid var(--border)',
+              paddingTop: '0.5rem',
+              paddingBottom: '0.5rem',
+              marginBottom: '1rem',
+            }}
+          >
+            <div style={{ overflowX: 'auto', width: '100%', scrollbarWidth: 'none', msOverflowStyle: 'none' }}>
+              <div style={{ display: 'flex', gap: 0, minWidth: 'max-content', paddingRight: '1rem' }}>
+                {menu.map((category) => (
+                  <button
+                    key={category.id}
+                    type="button"
+                    onClick={() => scrollToCategory(category.id)}
+                    style={{
+                      flex: '0 0 auto',
+                      padding: '0.75rem 1rem',
+                      borderBottom: `2px solid ${activeCategory === category.id ? 'var(--accent)' : 'transparent'}`,
+                      border: 'none',
+                      background: activeCategory === category.id ? 'var(--accent-soft)' : 'transparent',
+                      color: activeCategory === category.id ? 'var(--text)' : 'var(--text-muted)',
+                      fontFamily: 'var(--font-heading)',
+                      fontWeight: 800,
+                      fontSize: '0.95rem',
+                      cursor: 'pointer',
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    {category.name}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
 
           {/* Plats */}
           <div style={{ display: 'grid', gap: '1rem', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))' }}>
             {menu.map((category) => (
-              <section key={category.id} style={{ display: 'contents' }}>
+              <section
+                key={category.id}
+                id={`category-${category.id}`}
+                ref={(el) => el && categorySectionRefs.current.set(category.id, el as HTMLDivElement)}
+                style={{ display: 'contents' }}
+              >
+                <h2 style={{ margin: '0 0 0.75rem', fontSize: '1.25rem', paddingLeft: '0.25rem' }}>{category.name}</h2>
                 {category.dishes.map((dish) => (
                   <DishCard
                     key={dish.id}
                     dish={dish}
                     quantity={lineFor(dish.id)?.quantity ?? 0}
                     onAdd={addDish}
-                    onRemove={removeFromCart}
+                    onDecrement={removeFromCart}
                   />
                 ))}
               </section>
             ))}
           </div>
 
-          {/* Panier toujours accessible (barre mobile + tiroir) */}
+          {/* Panier toujours accessible (barre basse mobile + tiroir) */}
           <div style={{ position: 'fixed', bottom: 0, left: 0, right: 0, background: 'var(--bg-elevated)', borderTop: '1px solid var(--border)', zIndex: 55, padding: '0.75rem 1rem' }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.75rem' }}>
               <div>
                 <p style={{ margin: 0, fontWeight: 800, fontSize: '0.95rem' }}>Votre panier</p>
-                <p className="muted" style={{ margin: 0, fontSize: '0.85rem' }}>{cart.length} article{cart.length > 1 ? 's' : ''}</p>
+                <p className="muted" style={{ margin: 0, fontSize: '0.85rem' }}>{cart.reduce((sum, l) => sum + l.quantity, 0)} article(s)</p>
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                 <span style={{ fontWeight: 800, fontSize: '1.1rem' }}>{formatXaf(cartTotalXaf(cart))}</span>
@@ -300,22 +335,17 @@ export function RestaurantPage() {
             lines={cart}
             onChangeQty={changeQty}
             onRemove={removeFromCart}
-            onCheckout={() => { setCartOpen(false); }}
+            onCheckout={() => { setCartOpen(false); void scrollToOrderForm(); }}
             open={cartOpen}
             onClose={() => setCartOpen(false)}
           />
         </>
       )}
 
-      {/* Formulaire de commande (glissant, en dessous du panier sur mobile) */}
-      <div className="card" style={{ marginTop: '1rem', border: 'none', boxShadow: 'none', background: 'transparent' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', padding: '1rem', borderBottom: '1px solid var(--border)' }}>
-          <h2 style={{ margin: 0, fontSize: '1.25rem' }}>Détails de la commande</h2>
-          <button type="button" className="btn btn-secondary" style={{ minHeight: 36, padding: '0 0.75rem', fontSize: '0.9rem' }} onClick={() => setCartOpen(false)}>
-            Masquer
-          </button>
-        </div>
-        <div style={{ padding: '0 1rem 1rem' }}>
+      {/* Formulaire de commande (défilé au besoin depuis le tiroir) */}
+      <div ref={orderFormRef} className="card" style={{ marginTop: '1rem', border: 'none', boxShadow: 'none', background: 'transparent' }}>
+        <div style={{ padding: '1rem' }}>
+          <h2 style={{ margin: '0 0 1rem', fontSize: '1.25rem' }}>Détails de la commande</h2>
           <div className="field">
             <label htmlFor="serviceType">Mode de service</label>
             <select id="serviceType" className="select" value={serviceType} onChange={(e) => setServiceType(e.target.value as ServiceType)}>
@@ -361,19 +391,7 @@ export function RestaurantPage() {
   );
 }
 
-function LogoOrInitialsInline({ logoKey, name }: { logoKey: string | null; name: string }) {
-  if (logoKey) {
-    return (
-      <img
-        src={`/uploads/${logoKey}`}
-        alt=""
-        width={40}
-        height={40}
-        style={{ width: 40, height: 40, borderRadius: 10, objectFit: 'cover', border: '1px solid var(--border)', flex: '0 0 auto' }}
-        loading="lazy"
-      />
-    );
-  }
+function LogoOrInitialsInline({ name }: { name: string }) {
   return (
     <div style={{ width: 40, height: 40, borderRadius: 10, background: 'var(--accent-soft)', color: '#2E240A', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontFamily: 'var(--font-heading)', fontWeight: 800, fontSize: '1.1rem', flex: '0 0 auto' }}>
       {name.slice(0, 1).toUpperCase()}

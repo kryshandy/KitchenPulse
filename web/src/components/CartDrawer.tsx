@@ -1,5 +1,4 @@
-import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useEffect, useState } from 'react';
 import { formatXaf } from '../lib/format';
 import type { CartLine } from '../lib/types';
 
@@ -13,13 +12,21 @@ interface Props {
 }
 
 export function CartDrawer({ lines, onChangeQty, onRemove, onCheckout, open, onClose }: Props) {
-  const [shown, setShown] = useState(open);
+  const [mounted, setMounted] = useState(false);
 
-  if (open && !shown) setShown(true);
-  if (!open) setShown(false);
+  // Animation: on attend le premier render pour appliquer la transition (évite le flash d'entrée).
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   const total = lines.reduce((sum, l) => sum + l.priceXaf * l.quantity, 0);
   const count = lines.reduce((sum, l) => sum + l.quantity, 0);
+
+  // Le tiroir utilise toujours une translation ; sur mobile il occupe 100% de la largeur,
+  // donc la même transformation suffit (pas de CSS dépendant du texte du style).
+  const transform = open ? 'translateX(0)' : 'translateX(100%)';
+  const opacity = open ? '1' : '0';
+  const pointer = open ? 'auto' : 'none';
 
   return (
     <>
@@ -33,8 +40,9 @@ export function CartDrawer({ lines, onChangeQty, onRemove, onCheckout, open, onC
             background: 'rgba(27, 31, 36, 0.45)',
             zIndex: 60,
             backdropFilter: 'blur(4px)',
-            opacity: shown ? 1 : 0,
-            transition: 'opacity 200ms ease',
+            opacity,
+            pointerEvents: pointer,
+            transition: mounted ? 'opacity 200ms ease' : 'none',
           }}
           aria-hidden="true"
         />
@@ -51,8 +59,8 @@ export function CartDrawer({ lines, onChangeQty, onRemove, onCheckout, open, onC
           borderLeft: '1px solid var(--border)',
           boxShadow: 'var(--shadow)',
           zIndex: 61,
-          transform: `translateX(${open ? (shown ? 0 : '100%') : '100%'})`,
-          transition: 'transform 200ms ease',
+          transform,
+          transition: mounted ? 'transform 200ms ease' : 'none',
           display: 'flex',
           flexDirection: 'column',
         }}
@@ -108,12 +116,6 @@ export function CartDrawer({ lines, onChangeQty, onRemove, onCheckout, open, onC
             {count} article{count > 1 ? 's' : ''}
           </p>
         </div>
-        <style>{`
-          @media (max-width: 719px) {
-            .cart-drawer { width: 100%; right: -100%; transition: transform 200ms ease, right 0s; }
-            .cart-drawer[style*="translateX(0px)"], .cart-drawer[style*="translateX(0%)"] { right: 0; }
-          }
-        `}</style>
       </div>
     </>
   );
