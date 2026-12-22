@@ -8,13 +8,15 @@ interface Props {
   actionLabel: string;
   onAction: () => void;
   busy: boolean;
+  totalXaf?: number;
 }
 
 /**
  * Bon de commande : gros numéro, table ou mode de service, plats et quantités,
- * temps écoulé (tomate au-delà de 15 min), action principale tactile.
+ * temps écoulé (tomate au-delà de 15 min), montant total, action principale tactile.
+ * Le nom du plat passe à la ligne (pas d'ellipsis), la quantité reste collée au nom en gras.
  */
-export function OrderTicket({ order, actionLabel, onAction, busy }: Props) {
+export function OrderTicket({ order, actionLabel, onAction, busy, totalXaf }: Props) {
   const [minutes, setMinutes] = useState<number | null>(null);
 
   useEffect(() => {
@@ -78,7 +80,7 @@ export function OrderTicket({ order, actionLabel, onAction, busy }: Props) {
             color: overdue ? 'var(--danger)' : 'var(--success)',
           }}
         >
-          {timeLabel || '—'}
+          {timeLabel || '-'}
         </span>
       </div>
 
@@ -94,12 +96,12 @@ export function OrderTicket({ order, actionLabel, onAction, busy }: Props) {
           )}
         </div>
 
-        {/* Plats et quantités */}
+        {/* Plats et quantités : nom passe à la ligne, quantité collée au nom en gras */}
         <ul style={{ margin: 0, padding: 0, listStyle: 'none', display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
           {order.items.map((item, index) => (
-            <li key={`${order.id}-${index}`} style={{ display: 'flex', justifyContent: 'space-between', gap: '0.5rem', fontSize: '0.95rem' }}>
-              <span style={{ fontWeight: 600, color: 'var(--text)' }}>{item.quantity} ×</span>
-              <span style={{ color: 'var(--text)', overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis' }}>{item.name}</span>
+            <li key={`${order.id}-${index}`} style={{ display: 'flex', gap: '0.5rem', fontSize: '0.95rem' }}>
+              <span style={{ fontWeight: 700, color: 'var(--text)' }}>{item.quantity} × </span>
+              <span style={{ color: 'var(--text)', overflowWrap: 'break-word', wordBreak: 'break-word' }}>{item.name}</span>
             </li>
           ))}
         </ul>
@@ -108,6 +110,14 @@ export function OrderTicket({ order, actionLabel, onAction, busy }: Props) {
           <p style={{ margin: 0, fontSize: '0.85rem', fontStyle: 'italic', color: 'var(--text-muted)', borderLeft: '3px solid var(--accent)', paddingLeft: '0.5rem' }}>
             Note : {order.notes}
           </p>
+        )}
+
+        {/* Montant total du bon */}
+        {totalXaf !== null && totalXaf !== undefined && totalXaf > 0 && (
+          <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 800, fontSize: '1rem', marginTop: '0.25rem', paddingTop: '0.4rem', borderTop: '1px solid var(--border)' }}>
+            <span style={{ color: 'var(--text-muted)' }}>Total</span>
+            <span style={{ color: 'var(--text)' }}>{formatXaf(totalXaf)}</span>
+          </div>
         )}
       </div>
 

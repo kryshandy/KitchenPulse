@@ -79,7 +79,7 @@ describe('KitchenPage', () => {
       expect(screen.getByText('#001')).toBeInTheDocument();
     });
 
-    fireEvent.click(screen.getByRole('button', { name: /En préparation/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Marquer prête/ }));
     await waitFor(() => {
       expect(mockPatch).toHaveBeenCalledWith(
         '/api/v1/r/demo-resto/orders/o1/status',

@@ -15,9 +15,11 @@ export function Layout() {
   const inRestaurant = location.pathname.startsWith('/r/') && typeof slug === 'string';
   const isMobile = useMediaQuery('(max-width: 719px)');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
 
-  const navItems = (
-    <nav className="nav-links" aria-label="Navigation principale">
+  // Liens principaux toujours visibles sur grand écran
+  const primaryNav = (
+    <>
       <NavLink to="/" end className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}>
         {fr.nav.directory}
       </NavLink>
@@ -26,11 +28,17 @@ export function Layout() {
           Menu
         </NavLink>
       ) : null}
-      <NavLink to="/mes-commandes" className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}>
-        {fr.nav.myOrders}
-      </NavLink>
+    </>
+  );
+
+  // Liens secondaires regroupés sous "Mon compte" sur grand écran
+  const secondaryNav = (
+    <>
       {isAuthenticated ? (
         <>
+          <NavLink to="/mes-commandes" className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}>
+            {fr.nav.myOrders}
+          </NavLink>
           <NavLink to="/compte" className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}>
             {fr.nav.account}
           </NavLink>
@@ -43,6 +51,14 @@ export function Layout() {
           {fr.actions.login}
         </NavLink>
       )}
+    </>
+  );
+
+  // Menu mobile complet
+  const mobileNav = (
+    <nav className="nav-links" aria-label="Navigation principale">
+      {primaryNav}
+      {secondaryNav}
     </nav>
   );
 
@@ -81,15 +97,41 @@ export function Layout() {
               </button>
               {mobileMenuOpen && (
                 <div className="mobile-menu-panel">
-                  {navItems}
+                  {mobileNav}
                   {themeButton}
+                  {isAuthenticated && user && (
+                    <div style={{ borderTop: '1px solid var(--border)', paddingTop: '0.75rem', marginTop: '0.75rem' }}>
+                      <p className="muted" style={{ margin: '0 0 0.5rem', fontSize: '0.85rem' }}>
+                        Connecté : {user.firstName} {user.lastName}
+                      </p>
+                    </div>
+                  )}
                   {isAuthenticated ? logoutButton : null}
                 </div>
               )}
             </>
           ) : (
             <div className="header-actions">
-              {navItems}
+              {primaryNav}
+
+              {/* Mon compte : menu déroulant avec liens secondaires */}
+              <div className="account-menu" style={{ position: 'relative', display: 'inline-block' }}>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() => setAccountMenuOpen((open) => !open)}
+                  aria-expanded={accountMenuOpen}
+                  aria-label={accountMenuOpen ? 'Fermer mon compte' : 'Ouvrir mon compte'}
+                >
+                  {isAuthenticated ? 'Mon compte' : fr.actions.login}
+                  <span style={{ marginLeft: '0.4rem', fontSize: '0.8rem' }}>▾</span>
+                </button>
+                {accountMenuOpen && (
+                  <div className="account-menu-panel">
+                    {secondaryNav}
+                  </div>
+                )}
+              </div>
 
               <button type="button" className="btn btn-secondary" onClick={toggle} aria-label={isDark ? 'Activer le thème clair' : 'Activer le thème sombre'}>
                 {isDark ? 'Clair' : 'Sombre'}
@@ -102,13 +144,6 @@ export function Layout() {
             </div>
           )}
         </div>
-        {isAuthenticated && user ? (
-          <div className="container" style={{ paddingBottom: '0.6rem' }}>
-            <p className="muted" style={{ margin: 0, fontSize: '0.9rem' }}>
-              Connecté : {user.firstName} {user.lastName}
-            </p>
-          </div>
-        ) : null}
       </header>
 
       <main id="contenu" className="main-content">

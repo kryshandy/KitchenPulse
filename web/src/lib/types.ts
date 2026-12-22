@@ -218,6 +218,7 @@ export interface BoardOrder {
   items: BoardOrderItem[];
   contactPhone?: string | null;
   deliveryAddress?: string | null;
+  totalXaf?: number;
 }
 
 export interface Payment {

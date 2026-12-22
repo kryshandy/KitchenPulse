@@ -101,16 +101,6 @@ export function FloorPage() {
   if (loading) {
     return <div className="container loading-state" aria-busy="true"><div className="spinner" aria-hidden="true" /><p>Chargement…</p></div>;
   }
-  if (error) {
-    return (
-      <div className="container page-enter">
-        <div className="card error-state" role="alert">
-          <p>{error}</p>
-          <button type="button" className="btn btn-secondary" onClick={() => void load()}>Réessayer</button>
-        </div>
-      </div>
-    );
-  }
 
   return (
     <div className="container page-enter stack" style={{ paddingBottom: '9rem' }}>
@@ -119,7 +109,13 @@ export function FloorPage() {
         <p className="muted" style={{ margin: 0 }}>Commandes prêtes à servir et encaissement.</p>
       </header>
 
-      {error ? <div className="card error-state" role="alert"><p>{error}</p><button className="btn btn-secondary" type="button" onClick={() => void load()}>Réessayer</button></div> : null}
+      {/* Bandeau d'erreur : garde les commandes à l'écran, n'affiche que si erreur après chargement initial */}
+      {error && !loading && (
+        <div className="card error-state" role="alert" style={{ marginBottom: '1rem' }}>
+          <p>{error}</p>
+          <button type="button" className="btn btn-secondary" onClick={() => void load()}>Réessayer</button>
+        </div>
+      )}
 
       {isMobile ? (
         <>
@@ -155,8 +151,18 @@ export function FloorPage() {
                 key={order.id}
                 order={order}
                 actionLabel={order.status === 'ready' ? 'Marquer servie' : 'Encaisser (cash)'}
-                onAction={() => (order.status === 'ready' ? void markServed(order) : void createAndConfirmCash(order))}
+                onAction={() => {
+                  if (order.status === 'ready') {
+                    void markServed(order);
+                  } else {
+                    const total = order.totalXaf ?? 0;
+                    if (window.confirm(`Confirmer l'encaissement de ${formatXaf(total)} ?`)) {
+                      void createAndConfirmCash(order);
+                    }
+                  }
+                }}
                 busy={busyIds.has(order.id)}
+                totalXaf={order.totalXaf}
               />
             ))}
             {filtered.length === 0 && <p className="muted" style={{ textAlign: 'center', padding: '1rem' }}>Aucune commande.</p>}
@@ -178,8 +184,18 @@ export function FloorPage() {
                     key={order.id}
                     order={order}
                     actionLabel={order.status === 'ready' ? 'Marquer servie' : 'Encaisser (cash)'}
-                    onAction={() => (order.status === 'ready' ? void markServed(order) : void createAndConfirmCash(order))}
+                    onAction={() => {
+                      if (order.status === 'ready') {
+                        void markServed(order);
+                      } else {
+                        const total = order.totalXaf ?? 0;
+                        if (window.confirm(`Confirmer l'encaissement de ${formatXaf(total)} ?`)) {
+                          void createAndConfirmCash(order);
+                        }
+                      }
+                    }}
                     busy={busyIds.has(order.id)}
+                    totalXaf={order.totalXaf}
                   />
                 ))}
                 {(orders.filter((o) => o.status === status)).length === 0 && <p className="muted" style={{ fontSize: '0.9rem' }}>Aucune.</p>}
@@ -191,3 +207,5 @@ export function FloorPage() {
     </div>
   );
 }
+
+

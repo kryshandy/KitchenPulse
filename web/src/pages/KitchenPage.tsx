@@ -19,6 +19,12 @@ const NEXT_STATUS: Partial<Record<OrderStatus, OrderStatus>> = {
   ready: 'served',
 };
 
+const NEXT_LABELS: Partial<Record<OrderStatus, string>> = {
+  received: 'Commencer',
+  preparing: 'Marquer prête',
+  ready: 'Marquer servie',
+};
+
 export function KitchenPage() {
   const { slug = '' } = useParams<{ slug: string }>();
   const isMobile = useMediaQuery('(max-width: 719px)');
@@ -97,16 +103,6 @@ export function KitchenPage() {
   if (loading) {
     return <div className="container loading-state" aria-busy="true"><div className="spinner" aria-hidden="true" /><p>Chargement…</p></div>;
   }
-  if (error) {
-    return (
-      <div className="container page-enter">
-        <div className="card error-state" role="alert">
-          <p>{error}</p>
-          <button type="button" className="btn btn-secondary" onClick={() => void load()}>Réessayer</button>
-        </div>
-      </div>
-    );
-  }
 
   return (
     <div className="container page-enter stack" style={{ paddingBottom: '9rem' }}>
@@ -115,7 +111,13 @@ export function KitchenPage() {
         <p className="muted" style={{ margin: 0 }}>Suivi des commandes en temps réel.</p>
       </header>
 
-      {error ? <div className="card error-state" role="alert"><p>{error}</p><button className="btn btn-secondary" type="button" onClick={() => void load()}>Réessayer</button></div> : null}
+      {/* Bandeau d'erreur : garde les commandes à l'écran, n'affiche que si erreur après chargement initial */}
+      {error && !loading && (
+        <div className="card error-state" role="alert" style={{ marginBottom: '1rem' }}>
+          <p>{error}</p>
+          <button type="button" className="btn btn-secondary" onClick={() => void load()}>Réessayer</button>
+        </div>
+      )}
 
       {/* Colonnes par statut sur grand écran, onglets sur mobile */}
       {isMobile ? (
@@ -154,6 +156,7 @@ export function KitchenPage() {
                 actionLabel={nextLabel(NEXT_STATUS[order.status])}
                 onAction={() => void advance(order)}
                 busy={busyIds.has(order.id)}
+                totalXaf={order.totalXaf}
               />
             ))}
             {filtered.length === 0 && <p className="muted" style={{ textAlign: 'center', padding: '1rem' }}>Aucune commande.</p>}
@@ -177,6 +180,7 @@ export function KitchenPage() {
                     actionLabel={nextLabel(NEXT_STATUS[order.status])}
                     onAction={() => void advance(order)}
                     busy={busyIds.has(order.id)}
+                    totalXaf={order.totalXaf}
                   />
                 ))}
                 {(orders.filter((o) => o.status === status)).length === 0 && <p className="muted" style={{ fontSize: '0.9rem' }}>Aucune.</p>}
@@ -190,6 +194,5 @@ export function KitchenPage() {
 }
 
 function nextLabel(status?: OrderStatus): string {
-  const map: Record<string, string> = { preparing: 'En préparation', ready: 'Prête', served: 'Servie' };
-  return status ? (map[status] ?? status) : '';
+  return status ? (NEXT_LABELS[status] ?? status) : '';
 }

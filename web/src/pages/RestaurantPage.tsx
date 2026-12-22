@@ -39,6 +39,11 @@ export function RestaurantPage() {
 
   const restaurant = restaurantQuery.data;
   const menu = menuQuery.data?.menu ?? [];
+  const [hasLoaded, setHasLoaded] = useState(false);
+
+  useEffect(() => {
+    if (restaurant || menu.length > 0) setHasLoaded(true);
+  }, [restaurant, menu]);
 
   const cartRef = useRef<CartLine[]>(readCart(slug));
   const [cart, setCart] = useState<CartLine[]>(cartRef.current);
@@ -222,15 +227,16 @@ export function RestaurantPage() {
   const loading = restaurantQuery.loading || menuQuery.loading;
   const error = restaurantQuery.error ?? menuQuery.error;
 
-  if (loading) {
+  if (loading && !hasLoaded) {
     return <div className="container loading-state" aria-busy="true"><div className="spinner" aria-hidden="true" /><p>Chargement…</p></div>;
   }
-  if (error || !restaurant) {
+  // Erreur au premier chargement : écran d'erreur complet
+  if ((error || !restaurant) && !hasLoaded) {
     return (
       <div className="container page-enter">
         <div className="card error-state" role="alert">
           <p>{getErrorMessage(error ?? new Error('Introuvable'))}</p>
-          <button type="button" className="btn btn-secondary" onClick={() => { void restaurantQuery.reload(); void menuQuery.reload(); }}>Réessayer</button>
+          <button type="button" className="btn btn-secondary" onClick={() => { void restaurantQuery.reload(); void menuQuery.reload(); setHasLoaded(false); }}>Réessayer</button>
         </div>
       </div>
     );
@@ -260,6 +266,7 @@ export function RestaurantPage() {
         <Link to="/" style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem', color: 'var(--text-muted)', fontWeight: 700, fontSize: '0.95rem', marginBottom: '0.25rem' }}>
           ← {fr.nav.directory}
         </Link>
+        {restaurant ? (
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
           <LogoOrInitialsInline name={restaurant.name} />
           <div>
@@ -268,7 +275,16 @@ export function RestaurantPage() {
           </div>
           {tableToken && <span style={{ background: 'var(--success-soft)', color: 'var(--success)', borderRadius: 9999, padding: '0.2rem 0.6rem', fontSize: '0.85rem', fontWeight: 700 }}>Table détectée</span>}
         </div>
+        ) : null}
       </header>
+
+      {/* Bandeau d'erreur : garde le menu à l'écran, n'affiche que si erreur après chargement initial */}
+      {error != null && hasLoaded && (
+        <div className="card error-state" role="alert" style={{ marginBottom: '1rem' }}>
+          <p>{String(getErrorMessage(error))}</p>
+          <button type="button" className="btn btn-secondary" onClick={() => { void restaurantQuery.reload(); void menuQuery.reload(); }}>Réessayer</button>
+        </div>
+      )}
 
       {menu.length === 0 ? (
         <div className="card empty-state" style={{ textAlign: 'center', padding: '3rem 1rem' }}>
@@ -281,7 +297,7 @@ export function RestaurantPage() {
           <div
             style={{
               position: 'sticky',
-              top: 0,
+              top: 64,
               zIndex: 10,
               background: 'var(--bg)',
               borderBottom: '1px solid var(--border)',
