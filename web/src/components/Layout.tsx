@@ -3,8 +3,11 @@ import { NavLink, Outlet, useLocation, useParams } from 'react-router-dom';
 import { useAuth } from '../app/AuthContext';
 import { useTheme } from '../app/ThemeContext';
 import { useMediaQuery } from '../lib/useMediaQuery';
+import { useAsyncData } from '../hooks/useAsyncData';
+import { api } from '../lib/api';
 import { fr } from '../i18n/fr';
 import { Notifications } from './Notifications';
+import type { RestaurantMineItem } from '../lib/types';
 
 export function Layout() {
   const { isAuthenticated, user, logout } = useAuth();
@@ -16,6 +19,13 @@ export function Layout() {
   const isMobile = useMediaQuery('(max-width: 719px)');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+  const [gestionMenuOpen, setGestionMenuOpen] = useState(false);
+
+  const mine = useAsyncData(
+    () => api.get<{ restaurants: RestaurantMineItem[] }>('/api/v1/restaurants/mine', { auth: true }),
+    [],
+  );
+  const isOwnerOrManager = mine.data?.restaurants.some((r) => r.role === 'owner' || r.role === 'manager') ?? false;
 
   // Liens principaux toujours visibles sur grand écran
   const primaryNav = (
@@ -45,6 +55,13 @@ export function Layout() {
           <NavLink to="/creer-restaurant" className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}>
             {fr.nav.createRestaurant}
           </NavLink>
+          {isOwnerOrManager && (
+            <>
+              <NavLink to="/gestion" className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}>
+                Gestion
+              </NavLink>
+            </>
+          )}
         </>
       ) : (
         <NavLink to="/connexion" className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}>
@@ -132,6 +149,41 @@ export function Layout() {
                   </div>
                 )}
               </div>
+
+              {/* Gestion : menu déroulant pour owner/manager */}
+              {isOwnerOrManager && (
+                <div className="account-menu" style={{ position: 'relative', display: 'inline-block' }}>
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    onClick={() => setGestionMenuOpen((open) => !open)}
+                    aria-expanded={gestionMenuOpen}
+                    aria-label={gestionMenuOpen ? 'Fermer la gestion' : 'Ouvrir la gestion'}
+                  >
+                    Gestion
+                    <span style={{ marginLeft: '0.4rem', fontSize: '0.8rem' }}>▾</span>
+                  </button>
+                  {gestionMenuOpen && (
+                    <div className="account-menu-panel">
+                      <NavLink
+                        to="/gestion/carte"
+                        className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}>
+                        Carte
+                      </NavLink>
+                      <NavLink
+                        to="/gestion/tables"
+                        className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}>
+                        Tables
+                      </NavLink>
+                      <NavLink
+                        to="/gestion/personnel"
+                        className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}>
+                        Personnel
+                      </NavLink>
+                    </div>
+                  )}
+                </div>
+              )}
 
               <button type="button" className="btn btn-secondary" onClick={toggle} aria-label={isDark ? 'Activer le thème clair' : 'Activer le thème sombre'}>
                 {isDark ? 'Clair' : 'Sombre'}

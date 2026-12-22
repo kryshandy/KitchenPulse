@@ -1,14 +1,12 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../app/AuthContext';
-import { useNotifications } from '../app/NotificationsContext';
 import { getErrorMessage } from '../lib/api';
 import { safePath } from '../lib/safePath';
 import { fr } from '../i18n/fr';
 
 export function RegisterPage() {
   const { register } = useAuth();
-  const { notify } = useNotifications();
   const navigate = useNavigate();
   const location = useLocation();
   const [firstName, setFirstName] = useState('');
@@ -18,6 +16,7 @@ export function RegisterPage() {
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [done, setDone] = useState(false);
 
   const next = safePath(new URLSearchParams(location.search).get('next'), '/');
 
@@ -31,8 +30,7 @@ export function RegisterPage() {
     setLoading(true);
     try {
       await register({ firstName: firstName.trim(), lastName: lastName.trim(), email, phone, password });
-      notify('success', fr.auth.registerSuccess);
-      navigate(next, { replace: true });
+      setDone(true);
     } catch (err) {
       setError(getErrorMessage(err));
     } finally {
@@ -40,12 +38,29 @@ export function RegisterPage() {
     }
   }
 
+  if (done) {
+    return (
+      <div className="container page-enter stack" style={{ maxWidth: 560, margin: '0 auto' }}>
+        <div className="card state-card stack" style={{ textAlign: 'center' }}>
+          <h1 style={{ margin: 0 }}>Compte cr��</h1>
+          <p className="muted" style={{ margin: '0.5rem 0 0' }}>Votre compte a йt�� cr�� avec succ��s.</p>
+          <div style={{ marginTop: '1.5rem' }}>
+            <p className="muted" style={{ margin: '0 0 1rem' }}>Connectez-vous pour acc��der  vote compte.</p>
+            <Link className="btn btn-primary" to={`/connexion?next=${encodeURIComponent(next)}`} style={{ minHeight: 48, padding: '0 1.5rem' }}>
+              Se connecter
+            </Link>
+          </div>
+        </div>
+      </div>
+  );
+}
+
   return (
     <div className="container page-enter">
       <div className="card state-card" style={{ maxWidth: 560, margin: '0 auto' }}>
         <div className="page-header">
           <h1>{fr.auth.registerTitle}</h1>
-          <p className="muted">Créez votre compte pour commander ou gérer un restaurant.</p>
+          <p className="muted">Cr��ez votre compte pour commander ou g��rer un restaurant.</p>
         </div>
         <form className="stack" onSubmit={onSubmit}>
           <div className="grid-2">
@@ -66,7 +81,7 @@ export function RegisterPage() {
             <label htmlFor="phone">{fr.auth.phone} (facultatif)</label>
             <input id="phone" className="input" type="tel" autoComplete="tel" value={phone} onChange={(e) => setPhone(e.target.value)} />
           </div>
-          <p className="muted" style={{ margin: 0, fontSize: '0.9rem' }}>Indiquez au moins un e-mail ou un téléphone.</p>
+          <p className="muted" style={{ margin: 0, fontSize: '0.9rem' }}>Indiquez au moins un e-mail ou un t��l��phone.</p>
           <div className="field">
             <label htmlFor="password">{fr.auth.password}</label>
             <input id="password" className="input" type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} minLength={10} required />

@@ -21,6 +21,7 @@ export const fr = {
     account: 'Mon compte',
     createRestaurant: 'Créer mon restaurant',
     myOrders: 'Mes commandes',
+    gestion: 'Gestion',
   },
   auth: {
     loginTitle: 'Connexion',

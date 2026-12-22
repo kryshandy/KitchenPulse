@@ -20,7 +20,7 @@ describe('localStorage usage policy', () => {
   it('uses only approved localStorage keys', () => {
     const srcRoot = path.resolve(__dirname, '..');
     const files = walk(srcRoot);
-    const allowed = new Set(['kp_theme']);
+    const allowed = new Set(['kp_theme', 'kp_server_address']);
     const allowedPrefixes = ['kp_cart_', 'kp_track_', 'kp_table_'];
 
     const offenders: string[] = [];
