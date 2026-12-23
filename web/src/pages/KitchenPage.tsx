@@ -153,7 +153,7 @@ export function KitchenPage() {
               <OrderTicket
                 key={order.id}
                 order={order}
-                actionLabel={nextLabel(NEXT_STATUS[order.status])}
+                actionLabel={nextLabel(order.status)}
                 onAction={() => void advance(order)}
                 busy={busyIds.has(order.id)}
                 totalXaf={order.totalXaf}
@@ -177,7 +177,7 @@ export function KitchenPage() {
                   <OrderTicket
                     key={order.id}
                     order={order}
-                    actionLabel={nextLabel(NEXT_STATUS[order.status])}
+                    actionLabel={nextLabel(order.status)}
                     onAction={() => void advance(order)}
                     busy={busyIds.has(order.id)}
                     totalXaf={order.totalXaf}
@@ -194,5 +194,5 @@ export function KitchenPage() {
 }
 
 function nextLabel(status?: OrderStatus): string {
-  return status ? (NEXT_LABELS[status] ?? status) : '';
+  return status ? (NEXT_LABELS[status] ?? 'Modifier') : '';
 }

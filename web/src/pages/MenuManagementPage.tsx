@@ -143,7 +143,8 @@ export function MenuManagementPage() {
             </button>
           </div>
           {catError && <p className="error-text" style={{ margin: '0 0 0.75rem' }}>{catError}</p>}
-          <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '0.75rem' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', marginBottom: '0.75rem' }}>
+            <label style={{ fontWeight: 600, fontSize: '0.9rem' }}>Nom de la catégorie</label>
             <input
               className="input"
               value={newCatName}
@@ -151,14 +152,17 @@ export function MenuManagementPage() {
               placeholder="Nom de la catégorie"
               maxLength={80}
             />
-            <input
-              className="input"
-              style={{ width: '80px' }}
-              type="number"
-              value={newCatSort}
-              onChange={(e) => setNewCatSort(e.target.value)}
-              placeholder="Ordre"
-            />
+            <div style={{ display: 'flex', gap: '0.5rem' }}>
+              <label style={{ fontWeight: 600, fontSize: '0.9rem' }}>Ordre</label>
+              <input
+                className="input"
+                style={{ width: '80px' }}
+                type="number"
+                value={newCatSort}
+                onChange={(e) => setNewCatSort(e.target.value)}
+                placeholder="Ordre"
+              />
+            </div>
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
             {categories.map((cat) => (

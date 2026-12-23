@@ -120,7 +120,8 @@ export function TablesManagementPage() {
         <p className="muted" style={{ margin: '0 0 0.75rem' }}>
           L'adresse utilisée pour générer les URL des QR codes (ex. https://resto.exemple.com). Les QR codes créés depuis localhost ne sont pas utilisables par les clients.
         </p>
-        <div style={{ display: 'flex', gap: '0.5rem' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', marginBottom: '0.75rem' }}>
+          <label style={{ fontWeight: 600, fontSize: '0.9rem' }}>Adresse du serveur</label>
           <input
             className="input"
             value={serverAddress}
@@ -135,7 +136,8 @@ export function TablesManagementPage() {
       <section className="card" style={{ padding: '1rem' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
           <h2 style={{ margin: 0, fontSize: '1.25rem' }}>Tables</h2>
-          <div style={{ display: 'flex', gap: '0.5rem' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', marginBottom: '0.75rem' }}>
+            <label style={{ fontWeight: 600, fontSize: '0.9rem' }}>Numéro de table</label>
             <input
               className="input"
               style={{ width: '90px' }}
@@ -146,6 +148,7 @@ export function TablesManagementPage() {
               min="1"
               max="9999"
             />
+            <label style={{ fontWeight: 600, fontSize: '0.9rem' }}>Capacité</label>
             <input
               className="input"
               style={{ width: '90px' }}

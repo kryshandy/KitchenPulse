@@ -95,4 +95,15 @@ describe('FloorPage', () => {
       );
     });
   });
+
+  it('affiche le bandeau d’erreur quand l’API échoue', async () => {
+    mockGet.mockRejectedValue(new Error('Boom'));
+
+    renderPage();
+
+    await waitFor(() => {
+      expect(screen.getByText(/Boom/)).toBeInTheDocument();
+    });
+    expect(screen.getByRole('button', { name: /Réessayer/ })).toBeInTheDocument();
+  });
 });
