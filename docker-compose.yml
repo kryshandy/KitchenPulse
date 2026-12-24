@@ -1,6 +1,6 @@
-# KitchenPulse - déploiement restaurant (nœud local)
-# Démarrage : docker compose up -d --build
-# Développement (base seule, ancien flux) : docker compose -f docker-compose.dev.yml up -d
+# KitchenPulse - dÃ©ploiement restaurant (nÅ“ud local)
+# DÃ©marrage : docker compose up -d --build
+# DÃ©veloppement (base seule, ancien flux) : docker compose -f docker-compose.dev.yml up -d
 
 name: kitchenpulse
 
@@ -10,7 +10,7 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-kp_owner}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Définissez POSTGRES_PASSWORD dans .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?DÃ©finissez POSTGRES_PASSWORD dans .env}
       POSTGRES_DB: ${POSTGRES_DB:-kitchenpulse}
     volumes:
       - kp_db_data:/var/lib/postgresql/data
@@ -35,10 +35,10 @@ services:
       PORT: 3002
       TRUST_PROXY: ${TRUST_PROXY:-0}
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
-      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?Définissez JWT_ACCESS_SECRET dans .env}
-      DATABASE_URL: postgres://kp_app:${APP_DB_PASSWORD:?Définissez APP_DB_PASSWORD dans .env}@db:5432/${POSTGRES_DB:-kitchenpulse}
-      MIGRATION_DATABASE_URL: postgres://${POSTGRES_USER:-kp_owner}:${POSTGRES_PASSWORD:?Définissez POSTGRES_PASSWORD dans .env}@db:5432/${POSTGRES_DB:-kitchenpulse}
-      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?Définissez APP_DB_PASSWORD dans .env}
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?DÃ©finissez JWT_ACCESS_SECRET dans .env}
+      DATABASE_URL: postgres://kp_app:${APP_DB_PASSWORD:?DÃ©finissez APP_DB_PASSWORD dans .env}@db:5432/${POSTGRES_DB:-kitchenpulse}
+      MIGRATION_DATABASE_URL: postgres://${POSTGRES_USER:-kp_owner}:${POSTGRES_PASSWORD:?DÃ©finissez POSTGRES_PASSWORD dans .env}@db:5432/${POSTGRES_DB:-kitchenpulse}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?DÃ©finissez APP_DB_PASSWORD dans .env}
       ACCESS_TOKEN_TTL_SECONDS: ${ACCESS_TOKEN_TTL_SECONDS:-900}
       REFRESH_TOKEN_TTL_DAYS: ${REFRESH_TOKEN_TTL_DAYS:-30}
       PASSWORD_RESET_TTL_MINUTES: ${PASSWORD_RESET_TTL_MINUTES:-60}
@@ -68,7 +68,7 @@ services:
       PGHOST: db
       PGPORT: "5432"
       PGUSER: ${POSTGRES_USER:-kp_owner}
-      PGPASSWORD: ${POSTGRES_PASSWORD:?Définissez POSTGRES_PASSWORD dans .env}
+      PGPASSWORD: ${POSTGRES_PASSWORD:?DÃ©finissez POSTGRES_PASSWORD dans .env}
       PGDATABASE: ${POSTGRES_DB:-kitchenpulse}
       TZ: Africa/Douala
       BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-14}
@@ -82,7 +82,7 @@ services:
         sed -i 's/\r$$//' /tmp/backup.sh
         chmod +x /tmp/backup.sh
         printf '%s\n' "0 2 * * * /tmp/backup.sh >> /var/log/backup.log 2>&1" > /etc/crontabs/root
-        echo "[backup] Planification active: chaque nuit à 02:00 (Africa/Douala), conservation ${BACKUP_RETENTION_DAYS:-14} jours."
+        echo "[backup] Planification active: chaque nuit Ã  02:00 (Africa/Douala), conservation ${BACKUP_RETENTION_DAYS:-14} jours."
         crond -f -l 8
     networks:
       - internal
