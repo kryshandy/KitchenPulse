@@ -3,17 +3,17 @@
 .env.*
 !.env.example
 
-# DÃ©pendances et builds
+# Dépendances et builds
 node_modules/
 dist/
 build/
 coverage/
 
-# Fichiers gÃ©nÃ©rÃ©s
+# Fichiers générés
 backend/uploads/
 *.log
 
-# SystÃ¨me et Ã©diteurs
+# Système et éditeurs
 .DS_Store
 Thumbs.db
 .vscode/
@@ -21,3 +21,6 @@ Thumbs.db
 
 api/uploads/
 api/data/
+
+# Sauvegardes locales (ne jamais versionner)
+sauvegardes/

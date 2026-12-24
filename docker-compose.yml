@@ -1,19 +1,96 @@
+# KitchenPulse - déploiement restaurant (nœud local)
+# Démarrage : docker compose up -d --build
+# Développement (base seule, ancien flux) : docker compose -f docker-compose.dev.yml up -d
+
+name: kitchenpulse
+
 services:
   db:
-    image: postgres:16
-    container_name: kp-postgres
+    image: postgres:16-alpine
     restart: unless-stopped
     environment:
-      POSTGRES_USER: kp
-      POSTGRES_PASSWORD: ${KP_DB_PASSWORD:?dÃ©finissez KP_DB_PASSWORD dans le fichier .env}
-      POSTGRES_DB: kitchenpulse
-    ports:
-      - "127.0.0.1:5433:5432"
+      POSTGRES_USER: ${POSTGRES_USER:-kp_owner}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Définissez POSTGRES_PASSWORD dans .env}
+      POSTGRES_DB: ${POSTGRES_DB:-kitchenpulse}
     volumes:
-      - kp_pgdata:/var/lib/postgresql/data
+      - kp_db_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U kp -d kitchenpulse"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-kp_owner} -d ${POSTGRES_DB:-kitchenpulse}"]
       interval: 5s
+      timeout: 5s
       retries: 10
+    networks:
+      - internal
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: 3002
+      TRUST_PROXY: ${TRUST_PROXY:-0}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?Définissez JWT_ACCESS_SECRET dans .env}
+      DATABASE_URL: postgres://kp_app:${APP_DB_PASSWORD:?Définissez APP_DB_PASSWORD dans .env}@db:5432/${POSTGRES_DB:-kitchenpulse}
+      MIGRATION_DATABASE_URL: postgres://${POSTGRES_USER:-kp_owner}:${POSTGRES_PASSWORD:?Définissez POSTGRES_PASSWORD dans .env}@db:5432/${POSTGRES_DB:-kitchenpulse}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?Définissez APP_DB_PASSWORD dans .env}
+      ACCESS_TOKEN_TTL_SECONDS: ${ACCESS_TOKEN_TTL_SECONDS:-900}
+      REFRESH_TOKEN_TTL_DAYS: ${REFRESH_TOKEN_TTL_DAYS:-30}
+      PASSWORD_RESET_TTL_MINUTES: ${PASSWORD_RESET_TTL_MINUTES:-60}
+      CORS_ORIGINS: ${CORS_ORIGINS:-}
+      UPLOAD_DIR: data/uploads
+      WEB_DIST_DIR: /app/api/web-dist
+    ports:
+      - "${APP_PORT:-3002}:3002"
+    volumes:
+      - kp_uploads:/app/api/data/uploads
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3002/health/live >/dev/null 2>&1 || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    networks:
+      - internal
+
+  backup:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PGHOST: db
+      PGPORT: "5432"
+      PGUSER: ${POSTGRES_USER:-kp_owner}
+      PGPASSWORD: ${POSTGRES_PASSWORD:?Définissez POSTGRES_PASSWORD dans .env}
+      PGDATABASE: ${POSTGRES_DB:-kitchenpulse}
+      TZ: Africa/Douala
+      BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-14}
+    volumes:
+      - ./sauvegardes:/sauvegardes
+      - ./scripts/backup.sh:/usr/local/bin/backup.sh:ro
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        cp /usr/local/bin/backup.sh /tmp/backup.sh
+        sed -i 's/\r$$//' /tmp/backup.sh
+        chmod +x /tmp/backup.sh
+        printf '%s\n' "0 2 * * * /tmp/backup.sh >> /var/log/backup.log 2>&1" > /etc/crontabs/root
+        echo "[backup] Planification active: chaque nuit à 02:00 (Africa/Douala), conservation ${BACKUP_RETENTION_DAYS:-14} jours."
+        crond -f -l 8
+    networks:
+      - internal
+
 volumes:
-  kp_pgdata:
+  kp_db_data:
+  kp_uploads:
+
+networks:
+  internal:
+    driver: bridge
