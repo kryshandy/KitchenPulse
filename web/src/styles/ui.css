@@ -337,3 +337,36 @@
     font-size: 1rem;
   }
 }
+
+/* Mobile-first layout fixes for management pages (360–390 px) */
+@media (max-width: 719px) {
+  .mobile-col {
+    flex-direction: column !important;
+  }
+  .mobile-wrap {
+    flex-wrap: wrap !important;
+  }
+  .mobile-full {
+    width: 100% !important;
+    max-width: 100% !important;
+  }
+  .list-row {
+    flex-direction: column !important;
+    align-items: flex-start !important;
+    gap: 0.5rem !important;
+  }
+  .list-row-actions {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 0.4rem !important;
+    width: 100% !important;
+  }
+  .list-row-actions .btn {
+    width: 100% !important;
+    min-height: 44px !important;
+  }
+  .mobile-input {
+    width: 100% !important;
+    max-width: 100% !important;
+  }
+}

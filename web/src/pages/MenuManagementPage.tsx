@@ -136,27 +136,27 @@ export function MenuManagementPage() {
       <div style={{ display: 'grid', gap: '1.5rem' }}>
         {/* Catégories */}
         <section className="card" style={{ padding: '1rem' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
+          <div className="mobile-wrap" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
             <h2 style={{ margin: 0, fontSize: '1.25rem' }}>Catégories</h2>
             <button type="button" className="btn btn-primary" onClick={createCategory} disabled={!newCatName.trim()}>
               + Catégorie
             </button>
           </div>
           {catError && <p className="error-text" style={{ margin: '0 0 0.75rem' }}>{catError}</p>}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', marginBottom: '0.75rem' }}>
+          <div className="mobile-col" style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', marginBottom: '0.75rem' }}>
             <label style={{ fontWeight: 600, fontSize: '0.9rem' }}>Nom de la catégorie</label>
             <input
-              className="input"
+              className="input mobile-full"
               value={newCatName}
               onChange={(e) => setNewCatName(e.target.value)}
               placeholder="Nom de la catégorie"
               maxLength={80}
             />
-            <div style={{ display: 'flex', gap: '0.5rem' }}>
+            <div className="mobile-col" style={{ display: 'flex', gap: '0.5rem' }}>
               <label style={{ fontWeight: 600, fontSize: '0.9rem' }}>Ordre</label>
               <input
-                className="input"
-                style={{ width: '80px' }}
+                className="input mobile-full"
+                style={{ width: '90px' }}
                 type="number"
                 value={newCatSort}
                 onChange={(e) => setNewCatSort(e.target.value)}
@@ -164,24 +164,25 @@ export function MenuManagementPage() {
               />
             </div>
           </div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+          <div className="mobile-col" style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
             {categories.map((cat) => (
               <div
                 key={cat.id}
-                style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', padding: '0.5rem', border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)' }}
+                className="list-row"
+                style={{ padding: '0.5rem', border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)' }}
               >
                 {editCatId === cat.id ? (
                   <>
                     <input
-                      className="input"
+                      className="input mobile-full"
                       style={{ flex: 1 }}
                       value={editCatName}
                       onChange={(e) => setEditCatName(e.target.value)}
                       maxLength={80}
                     />
                     <input
-                      className="input"
-                      style={{ width: '80px' }}
+                      className="input mobile-full"
+                      style={{ width: '90px' }}
                       type="number"
                       value={editCatSort}
                       onChange={(e) => setEditCatSort(e.target.value)}
@@ -191,12 +192,18 @@ export function MenuManagementPage() {
                   </>
                 ) : (
                   <>
-                    <span style={{ flex: 1, fontWeight: 600 }}>{cat.name}</span>
-                    <span className="muted" style={{ fontSize: '0.85rem' }}>{cat.sortOrder}</span>
-                    <button type="button" className="btn btn-secondary" onClick={() => { setEditCatId(cat.id); setEditCatName(cat.name); setEditCatSort(String(cat.sortOrder)); }}>
-                      Modifier
-                    </button>
-                    <button type="button" className="btn btn-danger" onClick={() => deleteCategory(cat.id)}>Supprimer</button>
+                    <div className="mobile-col" style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <span style={{ fontWeight: 600, overflowWrap: 'break-word' }}>{cat.name}</span>
+                        <span className="muted" style={{ fontSize: '0.85rem' }}>{cat.sortOrder}</span>
+                      </div>
+                    </div>
+                    <div className="list-row-actions">
+                      <button type="button" className="btn btn-secondary" onClick={() => { setEditCatId(cat.id); setEditCatName(cat.name); setEditCatSort(String(cat.sortOrder)); }}>
+                        Modifier
+                      </button>
+                      <button type="button" className="btn btn-danger" onClick={() => deleteCategory(cat.id)}>Supprimer</button>
+                    </div>
                   </>
                 )}
               </div>
@@ -215,9 +222,10 @@ export function MenuManagementPage() {
               return (
                 <div
                   key={dish.id}
-                  style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', padding: '0.5rem', border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)' }}
+                  className="list-row"
+                  style={{ padding: '0.5rem', border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)' }}
                 >
-                  <div style={{ flex: 1, minWidth: 0 }}>
+                  <div className="mobile-col" style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                       <span style={{ fontWeight: 600, overflowWrap: 'break-word' }}>{dish.name}</span>
                       <span className="muted" style={{ fontSize: '0.85rem' }}>{cat?.name ?? '—'}</span>
@@ -227,7 +235,7 @@ export function MenuManagementPage() {
                       <span className="muted" style={{ fontSize: '0.85rem' }}>{dish.isPublished ? 'Publié' : 'Brouillon'} · {dish.isAvailable ? 'Disponible' : 'Indisponible'}</span>
                     </div>
                   </div>
-                  <div style={{ display: 'flex', gap: '0.35rem' }}>
+                  <div className="list-row-actions">
                     <button
                       type="button"
                       className="btn btn-secondary"

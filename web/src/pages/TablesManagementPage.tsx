@@ -134,44 +134,45 @@ export function TablesManagementPage() {
       </section>
 
       <section className="card" style={{ padding: '1rem' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
+        <div className="mobile-wrap" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
           <h2 style={{ margin: 0, fontSize: '1.25rem' }}>Tables</h2>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', marginBottom: '0.75rem' }}>
-            <label style={{ fontWeight: 600, fontSize: '0.9rem' }}>Numéro de table</label>
-            <input
-              className="input"
-              style={{ width: '90px' }}
-              type="number"
-              value={newNumber}
-              onChange={(e) => setNewNumber(e.target.value)}
-              placeholder="Numéro"
-              min="1"
-              max="9999"
-            />
-            <label style={{ fontWeight: 600, fontSize: '0.9rem' }}>Capacité</label>
-            <input
-              className="input"
-              style={{ width: '90px' }}
-              type="number"
-              value={newCapacity}
-              onChange={(e) => setNewCapacity(e.target.value)}
-              placeholder="Capacité"
-              min="1"
-              max="50"
-            />
-            <button type="button" className="btn btn-primary" onClick={createTable} disabled={!newNumber.trim() || !newCapacity.trim()}>
-              + Table
-            </button>
-          </div>
+          <button type="button" className="btn btn-primary" onClick={createTable} disabled={!newNumber.trim() || !newCapacity.trim()}>
+            + Table
+          </button>
+        </div>
+        <div className="mobile-col" style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', marginBottom: '0.75rem' }}>
+          <label style={{ fontWeight: 600, fontSize: '0.9rem' }}>Numéro de table</label>
+          <input
+            className="input mobile-full"
+            style={{ width: '90px' }}
+            type="number"
+            value={newNumber}
+            onChange={(e) => setNewNumber(e.target.value)}
+            placeholder="Numéro"
+            min="1"
+            max="9999"
+          />
+          <label style={{ fontWeight: 600, fontSize: '0.9rem' }}>Capacité</label>
+          <input
+            className="input mobile-full"
+            style={{ width: '90px' }}
+            type="number"
+            value={newCapacity}
+            onChange={(e) => setNewCapacity(e.target.value)}
+            placeholder="Capacité"
+            min="1"
+            max="50"
+          />
         </div>
         {tblError && <p className="error-text" style={{ margin: '0 0 0.75rem' }}>{tblError}</p>}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+        <div className="mobile-col" style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
           {list.map((table) => (
             <div
               key={table.id}
-              style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', padding: '0.5rem', border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)' }}
+              className="list-row"
+              style={{ padding: '0.5rem', border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)' }}
             >
-              <div style={{ flex: 1, minWidth: 0 }}>
+              <div className="mobile-col" style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                   <span style={{ fontWeight: 600 }}>Table {table.number}</span>
                   <span className="muted" style={{ fontSize: '0.85rem' }}>{table.capacity} places</span>
@@ -183,18 +184,18 @@ export function TablesManagementPage() {
                   )}
                 </div>
               </div>
-              <div style={{ display: 'flex', gap: '0.35rem' }}>
+              <div className="list-row-actions">
                 {editId === table.id ? (
                   <>
                     <input
-                      className="input"
+                      className="input mobile-full"
                       style={{ width: '80px' }}
                       type="number"
                       value={editNumber}
                       onChange={(e) => setEditNumber(e.target.value)}
                     />
                     <input
-                      className="input"
+                      className="input mobile-full"
                       style={{ width: '80px' }}
                       type="number"
                       value={editCapacity}

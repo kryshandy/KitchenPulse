@@ -105,4 +105,21 @@ describe('MenuManagementPage', () => {
       expect(screen.getByText(/Boom/)).toBeInTheDocument();
     });
   });
+
+  it('n’a aucun élément avec largeur fixe > 360px sur mobile', async () => {
+    mockGet.mockResolvedValue({ categories: [] }).mockResolvedValue({ dishes: [] });
+
+    renderPage();
+
+    await waitFor(() => {
+      expect(screen.getByText('Aucune catégorie.')).toBeInTheDocument();
+    });
+
+    const fixedWidthInputs = screen.getAllByRole('textbox').filter((input) => {
+      const style = input.getAttribute('style') || '';
+      const match = style.match(/width:\s*(\d+)px/);
+      return match && parseInt(match[1], 10) > 360;
+    });
+    expect(fixedWidthInputs).toHaveLength(0);
+  });
 });

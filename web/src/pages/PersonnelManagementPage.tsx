@@ -95,13 +95,14 @@ export function PersonnelManagementPage() {
       <section className="card" style={{ padding: '1rem', marginBottom: '1.5rem' }}>
         <h2 style={{ margin: '0 0 1rem', fontSize: '1.25rem' }}>Membres</h2>
         {err && <p className="error-text" style={{ margin: '0 0 0.75rem' }}>{err}</p>}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+        <div className="mobile-col" style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
           {list.map((m) => (
             <div
               key={m.id}
-              style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', padding: '0.5rem', border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)' }}
+              className="list-row"
+              style={{ padding: '0.5rem', border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)' }}
             >
-              <div style={{ flex: 1, minWidth: 0 }}>
+              <div className="mobile-col" style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                   <span style={{ fontWeight: 600 }}>{m.firstName} {m.lastName}</span>
                   <span className="muted" style={{ fontSize: '0.85rem' }}>{m.role}</span>
@@ -113,7 +114,7 @@ export function PersonnelManagementPage() {
                   </button>
                 </div>
               </div>
-              <div style={{ display: 'flex', gap: '0.35rem' }}>
+              <div className="list-row-actions">
                 <button
                   type="button"
                   className="btn btn-secondary"
@@ -134,9 +135,9 @@ export function PersonnelManagementPage() {
 
       <section className="card" style={{ padding: '1rem' }}>
         <h2 style={{ margin: '0 0 1rem', fontSize: '1.25rem' }}>Invitations</h2>
-        <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '1rem' }}>
+        <div className="mobile-col" style={{ display: 'flex', gap: '0.5rem', marginBottom: '1rem' }}>
           <select
-            className="input"
+            className="input mobile-full"
             value={inviteRole}
             onChange={(e) => setInviteRole(e.target.value as 'manager' | 'waiter' | 'cook')}
           >
@@ -144,7 +145,7 @@ export function PersonnelManagementPage() {
             <option value="cook">Cuisinier</option>
             <option value="manager">Gérant</option>
           </select>
-          <button type="button" className="btn btn-primary" onClick={createInvitation}>+ Inviter</button>
+          <button type="button" className="btn btn-primary mobile-full" onClick={createInvitation}>+ Inviter</button>
         </div>
         {resetCode && (
           <div className="card" style={{ padding: '0.75rem', background: 'var(--bg-muted)' }}>
