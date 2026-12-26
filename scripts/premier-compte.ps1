@@ -22,7 +22,7 @@ $registerBody = @{
 } | ConvertTo-Json
 
 try {
-  $register = Invoke-RestMethod -Method Post -Uri "$BaseUrl/api/v1/auth/register" -ContentType "application/json" -Body $registerBody
+  $null = Invoke-RestMethod -Method Post -Uri "$BaseUrl/api/v1/auth/register" -ContentType "application/json" -Body $registerBody
   Write-Host "Compte créé."
 } catch {
   Write-Host "Échec de la création du compte."
@@ -32,7 +32,8 @@ try {
 }
 
 Write-Host "[2/3] Connexion..."
-$loginBody = @{ email = $Email; password = $Password } | ConvertTo-Json
+# L'API attend le champ "identifier" (email ou téléphone), pas "email".
+$loginBody = @{ identifier = $Email; password = $Password } | ConvertTo-Json
 try {
   $login = Invoke-RestMethod -Method Post -Uri "$BaseUrl/api/v1/auth/login" -ContentType "application/json" -Body $loginBody
   $accessToken = $login.accessToken
@@ -61,4 +62,4 @@ try {
 }
 
 Write-Host ""
-Write-Host "Prochaine étape : connectez-vous dans l'application avec ce compte, puis demandez l'activation du restaurant à un administrateur plateforme si nécessaire."
+Write-Host "Prochaine étape : connectez-vous dans l'application, puis activez le restaurant avec scripts/activer-restaurant.ps1 (ou .sh) si nécessaire."

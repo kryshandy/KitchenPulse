@@ -6,6 +6,56 @@ set -eu
 
 BASE_URL="${BASE_URL:-http://localhost:3002}"
 
+json_string() {
+  # Échappement JSON minimal (backslash, guillemet, tabulation, retour chariot).
+  # Les retours à la ligne ne sont pas attendus dans les champs saisis.
+  printf '%s' "$1" | sed \
+    -e 's/\\/\\\\/g' \
+    -e 's/"/\\"/g' \
+    -e 's/	/\\t/g' \
+    -e 's/\r/\\r/g'
+}
+
+json_payload_register() {
+  if command -v jq >/dev/null 2>&1; then
+    jq -n --arg email "$EMAIL" --arg password "$PASSWORD" --arg firstName "$FIRST_NAME" --arg lastName "$LAST_NAME" \
+      '{email:$email,password:$password,firstName:$firstName,lastName:$lastName}'
+  else
+    printf '{"email":"%s","password":"%s","firstName":"%s","lastName":"%s"}' \
+      "$(json_string "$EMAIL")" "$(json_string "$PASSWORD")" "$(json_string "$FIRST_NAME")" "$(json_string "$LAST_NAME")"
+  fi
+}
+
+json_payload_login() {
+  if command -v jq >/dev/null 2>&1; then
+    jq -n --arg identifier "$EMAIL" --arg password "$PASSWORD" \
+      '{identifier:$identifier,password:$password}'
+  else
+    printf '{"identifier":"%s","password":"%s"}' \
+      "$(json_string "$EMAIL")" "$(json_string "$PASSWORD")"
+  fi
+}
+
+json_payload_restaurant() {
+  if command -v jq >/dev/null 2>&1; then
+    if [ -n "$CITY" ]; then
+      jq -n --arg name "$RESTAURANT_NAME" --arg slug "$RESTAURANT_SLUG" --arg city "$CITY" \
+        '{name:$name,slug:$slug,city:$city}'
+    else
+      jq -n --arg name "$RESTAURANT_NAME" --arg slug "$RESTAURANT_SLUG" \
+        '{name:$name,slug:$slug}'
+    fi
+  else
+    if [ -n "$CITY" ]; then
+      printf '{"name":"%s","slug":"%s","city":"%s"}' \
+        "$(json_string "$RESTAURANT_NAME")" "$(json_string "$RESTAURANT_SLUG")" "$(json_string "$CITY")"
+    else
+      printf '{"name":"%s","slug":"%s"}' \
+        "$(json_string "$RESTAURANT_NAME")" "$(json_string "$RESTAURANT_SLUG")"
+    fi
+  fi
+}
+
 printf 'Prénom : '
 read -r FIRST_NAME
 printf 'Nom : '
@@ -26,10 +76,7 @@ read -r CITY
 
 echo ""
 echo "[1/3] Création du compte..."
-REGISTER_PAYLOAD=$(cat <<JSON
-{"email":"$EMAIL","password":"$PASSWORD","firstName":"$FIRST_NAME","lastName":"$LAST_NAME"}
-JSON
-)
+REGISTER_PAYLOAD=$(json_payload_register)
 REGISTER_RESPONSE=$(curl -sS -w "\n__HTTP_STATUS__%{http_code}" -X POST "$BASE_URL/api/v1/auth/register" \
   -H "Content-Type: application/json" \
   -d "$REGISTER_PAYLOAD")
@@ -43,10 +90,7 @@ fi
 echo "Compte créé."
 
 echo "[2/3] Connexion..."
-LOGIN_PAYLOAD=$(cat <<JSON
-{"email":"$EMAIL","password":"$PASSWORD"}
-JSON
-)
+LOGIN_PAYLOAD=$(json_payload_login)
 LOGIN_RESPONSE=$(curl -sS -w "\n__HTTP_STATUS__%{http_code}" -X POST "$BASE_URL/api/v1/auth/login" \
   -H "Content-Type: application/json" \
   -d "$LOGIN_PAYLOAD")
@@ -67,18 +111,7 @@ fi
 echo "Connecté."
 
 echo "[3/3] Création du restaurant..."
-if [ -n "$CITY" ]; then
-  RESTAURANT_PAYLOAD=$(cat <<JSON
-{"name":"$RESTAURANT_NAME","slug":"$RESTAURANT_SLUG","city":"$CITY"}
-JSON
-)
-else
-  RESTAURANT_PAYLOAD=$(cat <<JSON
-{"name":"$RESTAURANT_NAME","slug":"$RESTAURANT_SLUG"}
-JSON
-)
-fi
-
+RESTAURANT_PAYLOAD=$(json_payload_restaurant)
 RESTAURANT_RESPONSE=$(curl -sS -w "\n__HTTP_STATUS__%{http_code}" -X POST "$BASE_URL/api/v1/restaurants" \
   -H "Content-Type: application/json" \
   -H "Authorization: Bearer $ACCESS_TOKEN" \
@@ -94,4 +127,4 @@ fi
 echo "Restaurant créé."
 echo "$RESTAURANT_BODY"
 echo ""
-echo "Prochaine étape : connectez-vous dans l'application avec ce compte, puis demandez l'activation du restaurant à un administrateur plateforme si nécessaire."
+echo "Prochaine étape : connectez-vous dans l'application, puis activez le restaurant avec scripts/activer-restaurant.sh (ou .ps1) si nécessaire."
