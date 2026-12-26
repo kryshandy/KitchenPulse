@@ -1,17 +1,17 @@
 #!/bin/sh
 set -eu
 
-# Restaure une sauvegarde KitchenPulse dans une base vide.
-# Usage : ./scripts/restaurer.sh sauvegardes/kitchenpulse_YYYY-MM-DD_HH-MM-SS.sql.gz
+# Restaure une sauvegarde KitchenPulse dans la base existante.
+# Usage : ./scripts/restaurer.sh sauvegardes/kitchenpulse_YYYY-MM-DD_HH-MM-SS.dump
 #
 # Prérequis :
 # - Docker Compose est installé.
 # - Le fichier .env est configuré (POSTGRES_USER, POSTGRES_DB).
-# - La base cible est vide (nouveau volume ou base recréée).
+# - L'application a déjà démarré une fois (migrations appliquées, rôle kp_app créé).
 
 if [ "${1:-}" = "" ]; then
-  echo "Usage: $0 <fichier.sql.gz>"
-  echo "Exemple: $0 sauvegardes/kitchenpulse_2026-05-13_02-00-00.sql.gz"
+  echo "Usage: $0 <fichier.dump>"
+  echo "Exemple: $0 sauvegardes/kitchenpulse_2026-05-13_02-00-00.dump"
   exit 1
 fi
 
@@ -21,7 +21,6 @@ if [ ! -f "$BACKUP_FILE" ]; then
   exit 1
 fi
 
-# Lit POSTGRES_USER/POSTGRES_DB depuis .env si présents, sinon valeurs par défaut.
 POSTGRES_USER_VALUE="${POSTGRES_USER:-kp_owner}"
 POSTGRES_DB_VALUE="${POSTGRES_DB:-kitchenpulse}"
 if [ -f ".env" ]; then
@@ -34,8 +33,9 @@ fi
 echo "Sauvegarde : $BACKUP_FILE"
 echo "Base cible : $POSTGRES_DB_VALUE (utilisateur $POSTGRES_USER_VALUE)"
 echo ""
-echo "ATTENTION : la restauration doit se faire sur une base vide."
-echo "Si la base contient déjà des données, arrêtez tout et recréez le volume db."
+echo "ATTENTION : cette opération restaure la sauvegarde dans la base existante."
+echo "Les objets restaurés seront remplacés (pg_restore --clean --if-exists --no-owner)."
+echo "L'application doit avoir été démarrée une fois auparavant (migrations/rôle kp_app)."
 printf "Continuer ? (oui/non) : "
 read -r CONFIRM
 if [ "$CONFIRM" != "oui" ]; then
@@ -43,11 +43,14 @@ if [ "$CONFIRM" != "oui" ]; then
   exit 0
 fi
 
-echo "[restore] Vérification du service db..."
-docker compose ps db >/dev/null
+echo "[restore] Arrêt de l'application..."
+docker compose stop app
 
 echo "[restore] Restauration en cours..."
-gunzip -c "$BACKUP_FILE" | docker compose exec -T db psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER_VALUE" -d "$POSTGRES_DB_VALUE"
+cat "$BACKUP_FILE" | docker compose exec -T db pg_restore --clean --if-exists --no-owner -U "$POSTGRES_USER_VALUE" -d "$POSTGRES_DB_VALUE"
+
+echo "[restore] Redémarrage de l'application..."
+docker compose start app
 
 echo "[restore] Restauration terminée."
-echo "Redémarrez l'application : docker compose restart app"
+echo "Vérifiez : docker compose ps && docker compose logs --tail=50 app"
