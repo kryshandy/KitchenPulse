@@ -70,20 +70,20 @@ services:
       PGUSER: ${POSTGRES_USER:-kp_owner}
       PGPASSWORD: ${POSTGRES_PASSWORD:?Définissez POSTGRES_PASSWORD dans .env}
       PGDATABASE: ${POSTGRES_DB:-kitchenpulse}
-      TZ: Africa/Douala
+      TZ: UTC
       BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-14}
     volumes:
       - ./sauvegardes:/sauvegardes
       - ./scripts/backup.sh:/usr/local/bin/backup.sh:ro
+      - ./scripts/backup-scheduler.sh:/usr/local/bin/backup-scheduler.sh:ro
     entrypoint: ["/bin/sh", "-c"]
     command:
       - |
         cp /usr/local/bin/backup.sh /tmp/backup.sh
-        sed -i 's/\r$$//' /tmp/backup.sh
-        chmod +x /tmp/backup.sh
-        printf '%s\n' "0 2 * * * /tmp/backup.sh >> /var/log/backup.log 2>&1" > /etc/crontabs/root
-        echo "[backup] Planification active: chaque nuit à 02:00 (Africa/Douala), conservation ${BACKUP_RETENTION_DAYS:-14} jours."
-        crond -f -l 8
+        cp /usr/local/bin/backup-scheduler.sh /tmp/backup-scheduler.sh
+        sed -i 's/\r$$//' /tmp/backup.sh /tmp/backup-scheduler.sh
+        chmod +x /tmp/backup.sh /tmp/backup-scheduler.sh
+        exec /tmp/backup-scheduler.sh
     networks:
       - internal
 
