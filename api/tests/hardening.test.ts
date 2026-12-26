@@ -129,6 +129,29 @@ test('en-têtes : Strict-Transport-Security seulement si COOKIE_SECURE est vrai'
   }
 });
 
+test('en-têtes : CSP sur / sans upgrade-insecure-requests en HTTP, avec si COOKIE_SECURE est vrai', async () => {
+  const insecure = await startApp(createApp({ cookieSecure: false }));
+  try {
+    const res = await insecure.request('/');
+    const csp = res.headers['content-security-policy'];
+    assert.ok(csp);
+    assert.equal(csp.includes('upgrade-insecure-requests'), false);
+    assert.ok(csp.includes('default-src'));
+  } finally {
+    await insecure.close();
+  }
+
+  const secure = await startApp(createApp({ cookieSecure: true }));
+  try {
+    const res = await secure.request('/');
+    const csp = res.headers['content-security-policy'];
+    assert.ok(csp);
+    assert.equal(csp.includes('upgrade-insecure-requests'), true);
+  } finally {
+    await secure.close();
+  }
+});
+
 // ---------------------------------------------------------------------------
 // CORS HTTP
 // ---------------------------------------------------------------------------

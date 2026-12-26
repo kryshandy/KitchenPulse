@@ -21,6 +21,12 @@ La configuration par défaut est prévue pour un réseau local de restaurant en 
 - PostgreSQL n'écoute que sur le réseau Docker interne (`internal`) : aucun port base de données exposé.
 - Le service de sauvegarde n'expose aucun port.
 
+## Page blanche sur un téléphone en HTTP (CSP)
+
+Page blanche sur un téléphone en HTTP : la directive upgrade-insecure-requests doit être absente de l'en-tête CSP quand COOKIE_SECURE=false.
+
+En HTTP local (`COOKIE_SECURE=false`), helmet n'émet pas `upgrade-insecure-requests` dans `Content-Security-Policy` afin que le navigateur charge le site et ses fichiers en HTTP. Avec `COOKIE_SECURE=true` (HTTPS), la directive est conservée.
+
 ## Risque HTTP local
 
 En HTTP sur Wi-Fi, le trafic (y compris les jetons de session) peut être observé par une personne connectée au même réseau. Mesures de réduction du risque :

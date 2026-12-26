@@ -295,6 +295,12 @@ Causes fréquentes : variable manquante dans `.env`, port déjà utilisé, Docke
 - Vérifiez que le téléphone est sur le même Wi-Fi que le serveur.
 - Vérifiez que le port `APP_PORT` n'est pas bloqué par le pare-feu Windows.
 
+### Page blanche sur un téléphone en HTTP
+
+Page blanche sur un téléphone en HTTP : la directive upgrade-insecure-requests doit être absente de l'en-tête CSP quand COOKIE_SECURE=false.
+
+Vérifiez que `COOKIE_SECURE=false` dans `.env` en réseau local HTTP, puis redémarrez l'application (`docker compose up -d`). La directive n'est conservée que lorsque `COOKIE_SECURE=true` (HTTPS).
+
 ### Réinitialiser un mot de passe (propriétaire/gérant)
 Un propriétaire ou gérant peut générer un code de réinitialisation depuis la gestion du personnel. Le code est à usage unique et expire (60 minutes par défaut).
 

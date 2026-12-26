@@ -80,6 +80,7 @@ function resolveSpaCandidate(root: string, urlPath: string): string | undefined 
 
 export function createApp(options: CreateAppOptions = {}): Express {
   const app = express();
+  const cookieSecure = options.cookieSecure ?? config.COOKIE_SECURE;
   app.disable('x-powered-by');
   app.set('trust proxy', options.trustProxy ?? config.TRUST_PROXY);
 
@@ -88,7 +89,15 @@ export function createApp(options: CreateAppOptions = {}): Express {
   app.use(
     helmet({
       crossOriginResourcePolicy: { policy: 'cross-origin' },
-      strictTransportSecurity: options.cookieSecure ?? config.COOKIE_SECURE,
+      strictTransportSecurity: cookieSecure,
+      contentSecurityPolicy: {
+        useDefaults: true,
+        // En HTTP local (COOKIE_SECURE=false), retire upgrade-insecure-requests pour éviter
+        // que le navigateur ne demande les ressources du site en HTTPS.
+        directives: {
+          'upgrade-insecure-requests': cookieSecure ? [] : null,
+        },
+      },
     }),
   );
   app.use(corsMiddleware);
