@@ -3,6 +3,6 @@ set -eu
 
 echo "[kitchenpulse] Application des migrations..."
 node dist/migrate.js
-echo "[kitchenpulse] Migrations terminées."
-echo "[kitchenpulse] Démarrage de l'API..."
+echo "[kitchenpulse] Migrations terminÃ©es."
+echo "[kitchenpulse] DÃ©marrage de l'API..."
 exec "$@"
