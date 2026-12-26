@@ -133,7 +133,21 @@ Créez le premier compte propriétaire et le premier restaurant avec la commande
 
 La commande vous demande le prénom, nom, email, mot de passe, nom du restaurant et slug. Elle crée le compte, se connecte, puis crée le restaurant.
 
-Ensuite, connectez-vous dans l'application avec ce compte. Selon la configuration de la plateforme, un administrateur plateforme peut devoir activer le restaurant avant qu'il soit visible publiquement.
+### Activer le restaurant (production locale)
+
+Le restaurant est créé en brouillon. Pour l'activer en local (sans interface d'administration plateforme), utilisez le script fourni. Il met `users.platform_role` à `platform_admin` pour l'email donné, puis passe le restaurant au statut `active` (valeur exacte de l'enum `restaurant_status`, migration `001_identity.sql`) :
+
+- Windows PowerShell :
+  ```powershell
+  .\scripts\activer-restaurant.ps1 -Email proprietaire@exemple.com -Slug mon-restaurant
+  ```
+- Linux/macOS :
+  ```bash
+  chmod +x ./scripts/activer-restaurant.sh
+  ./scripts/activer-restaurant.sh proprietaire@exemple.com mon-restaurant
+  ```
+
+Ensuite, reconnectez-vous dans l'application. Le propriétaire peut configurer la carte, les tables et le personnel.
 
 ## 7. Imprimer les QR codes
 
@@ -150,10 +164,10 @@ Les QR codes contiennent l'adresse du serveur et le jeton de table. Si l'adresse
 
 ## 8. Sauvegardes
 
-Une sauvegarde automatique de la base de données est lancée **chaque nuit à 02:00 (heure du Cameroun, Africa/Douala)**.
+Une sauvegarde automatique de la base de données est lancée **chaque nuit à 02:00 (heure du Cameroun, UTC+1, sans changement d'heure)**.
 
 - Dossier : `./sauvegardes/` (à côté du projet)
-- Format : `kitchenpulse_AAAA-MM-JJ_HH-MM-SS.sql.gz` (compressé)
+- Format : `kitchenpulse_AAAA-MM-JJ_HH-MM-SS.dump` (format PostgreSQL personnalisé, compressé)
 - Conservation : 14 jours (les sauvegardes plus anciennes sont supprimées automatiquement)
 
 Vérifier les sauvegardes :
@@ -182,41 +196,59 @@ Idéalement, automatisez cette copie (Planificateur de tâches Windows / cron Li
 
 ## 9. Restauration d'une sauvegarde
 
-La restauration se fait sur une **base vide**.
+La restauration se fait sur une base **existante** où les migrations ont déjà été appliquées (le rôle `kp_app` et les tables existent). Le script arrête l'application, restaure avec `pg_restore --clean --if-exists --no-owner`, puis vous redémarrez l'application.
+
+### Cas A — Même serveur (base déjà initialisée)
 
 1. Arrêtez l'application :
    ```bash
-   docker compose down
+   docker compose stop app
    ```
-2. Supprimez le volume de base de données (attention : cela efface la base actuelle) :
-   ```bash
-   docker volume rm kitchenpulse_kp_db_data
-   ```
-3. Redémarrez la base seule :
-   ```bash
-   docker compose up -d db
-   ```
-4. Attendez que la base soit prête, puis restaurez :
+2. Restaurez la sauvegarde :
    - Linux/macOS :
      ```bash
      chmod +x ./scripts/restaurer.sh
-     ./scripts/restaurer.sh sauvegardes/kitchenpulse_AAAA-MM-JJ_HH-MM-SS.sql.gz
+     ./scripts/restaurer.sh sauvegardes/kitchenpulse_AAAA-MM-JJ_HH-MM-SS.dump
      ```
-   - Windows (PowerShell), commande manuelle :
+   - Windows PowerShell :
      ```powershell
-     Get-Content .\sauvegardes\kitchenpulse_AAAA-MM-JJ_HH-MM-SS.sql.gz -Raw | docker compose exec -T db psql -U kp_owner -d kitchenpulse
+     docker compose stop app
+     Get-Content .\sauvegardes\kitchenpulse_AAAA-MM-JJ_HH-MM-SS.dump -Raw -AsByteStream | docker compose exec -T db pg_restore --clean --if-exists --no-owner -U kp_owner -d kitchenpulse
+     docker compose start app
      ```
-     (Si le fichier est compressé `.gz`, décompressez-le d'abord avec 7-Zip ou `gunzip`.)
-5. Redémarrez tout :
+3. Redémarrez l'application :
    ```bash
-   docker compose up -d
+   docker compose start app
    ```
+
+### Cas B — Nouvel ordinateur (restauration complète)
+
+1. Installez Docker et copiez le dossier du projet sur le nouvel ordinateur.
+2. Copiez votre fichier `.env` (ou recréez-le à partir de `.env.example` avec les mêmes secrets).
+3. Copiez le dossier `./sauvegardes/` (ou le fichier `.dump` à restaurer).
+4. Démarrez la pile :
+   ```bash
+   docker compose up -d --build
+   ```
+5. Attendez que l'application soit prête (migrations appliquées) :
+   ```bash
+   docker compose ps
+   docker compose logs -f app
+   ```
+   Vérifiez `http://ADRESSE_DU_SERVEUR:3002/health`.
+6. Restaurez la sauvegarde (voir Cas A, étape 2).
+7. Redémarrez l'application :
+   ```bash
+   docker compose start app
+   ```
+
+> Important : ne supprimez pas le volume de base si vous voulez conserver le rôle `kp_app` créé par les migrations. La restauration `--clean --if-exists` réinitialise les objets de la base avant rechargement.
 
 ## 10. Mise à jour
 
 1. Faites une sauvegarde manuelle avant la mise à jour :
    ```bash
-   docker compose exec backup /tmp/backup.sh
+   docker compose exec backup /bin/sh -c 'cp /usr/local/bin/backup.sh /tmp/backup.sh && sed -i "s/\r$//" /tmp/backup.sh && chmod +x /tmp/backup.sh && /tmp/backup.sh'
    ```
    (ou attendez la sauvegarde automatique et vérifiez qu'elle existe.)
 2. Récupérez la nouvelle version du projet (dossier fourni / dépôt Git).
