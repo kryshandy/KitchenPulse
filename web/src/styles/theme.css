@@ -1,0 +1,44 @@
+/* KitchenPulse 2026 : couche visuelle. Uniquement transform/opacity pour le mouvement. */
+:root{--ease:cubic-bezier(.2,.8,.2,1);--radius:22px;--radius-sm:14px;--border:#e4e2dc;--bg:#f6f4ef;--bg-muted:#ece9e2;--text-muted:#5f6462;--shadow:0 1px 2px #1b1f240d,0 12px 32px -12px #1b1f2426;--shadow-sm:0 1px 2px #1b1f240f}
+:root[data-theme='dark']{--border:#35302a;--bg:#12100e;--bg-muted:#26221e;--text-muted:#aaa39b;--shadow:0 16px 40px -16px #000a;--shadow-sm:0 1px 2px #0008}
+body{min-height:100dvh;background:radial-gradient(90rem 30rem at 50% -12rem,var(--accent-soft),transparent 70%),var(--bg)}
+h1{font-size:clamp(1.9rem,1.4rem + 2.4vw,3rem);letter-spacing:-.03em;line-height:1.05;text-wrap:balance}
+h2,h3{letter-spacing:-.015em}
+.app-header{background:color-mix(in srgb,var(--bg-elevated) 82%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+.brand-mark{box-shadow:0 6px 16px -6px var(--accent);transform:rotate(-4deg)}
+.card,.state-card{border-radius:var(--radius);box-shadow:var(--shadow);border-color:var(--border)}
+.btn{border-radius:999px;font-weight:700;min-height:44px;transition:transform .16s var(--ease),filter .16s,box-shadow .2s}
+.btn:active:not(:disabled){transform:scale(.96)}
+.btn-primary:not(:disabled){box-shadow:0 8px 20px -10px var(--accent)}
+.input,.select,.textarea{min-height:48px;border-radius:var(--radius-sm);transition:box-shadow .2s,border-color .2s}
+.input:focus,.select:focus,.textarea:focus{border-color:var(--accent);box-shadow:0 0 0 4px var(--accent-soft);outline:2px solid transparent}
+:focus-visible{outline:3px solid var(--accent-strong);outline-offset:2px}
+.nav-link{border-radius:999px;transition:background .2s,color .2s}
+.dish-card-horizontal{border-radius:var(--radius);box-shadow:var(--shadow-sm);transition:transform .25s var(--ease),box-shadow .25s}
+.dish-thumb{border-radius:18px;overflow:hidden}
+.dish-price{font-family:var(--font-heading);font-variant-numeric:tabular-nums}
+.order-ticket{border-radius:18px;box-shadow:var(--shadow);position:relative;font-variant-numeric:tabular-nums}
+.cart-drawer{box-shadow:-24px 0 60px -30px #0008;border-radius:24px 0 0 24px;transition:transform .34s var(--ease)!important}
+.cart-backdrop{backdrop-filter:blur(3px);animation:kp-fade .25s both}
+.skeleton{border-radius:var(--radius-sm)}
+@media (hover:hover){
+ .card:has(.btn):hover,.dish-card-horizontal:hover{transform:translateY(-3px);box-shadow:var(--shadow)}
+ .btn:hover:not(:disabled){filter:brightness(1.04);transform:translateY(-1px)}
+}
+@media (prefers-reduced-motion:no-preference){
+ .page-enter>*{animation:kp-rise .42s var(--ease) backwards}
+ .page-enter>:nth-child(2){animation-delay:.05s}.page-enter>:nth-child(3){animation-delay:.1s}.page-enter>:nth-child(n+4){animation-delay:.15s}
+ .category-section>*{animation:kp-rise .4s var(--ease) backwards}
+ .order-ticket{animation:kp-ticket .5s var(--ease) backwards}
+ .order-ticket::after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:0 0 0 3px var(--accent);pointer-events:none;opacity:0;animation:kp-flash 1.8s ease-out}
+ .notice{animation:kp-rise .3s var(--ease) both}
+}
+@media (prefers-reduced-motion:reduce){.cart-drawer,.btn,.card{transition:none!important}}
+@keyframes kp-rise{from{opacity:0;transform:translateY(14px)}}
+@keyframes kp-ticket{from{opacity:0;transform:translateY(-16px) scale(.97)}}
+@keyframes kp-flash{0%,35%{opacity:1}100%{opacity:0}}
+@keyframes kp-fade{from{opacity:0}}
+.dish-card-horizontal{padding:10px;gap:12px}
+.order-ticket{overflow:hidden}
+.order-ticket .btn{margin:0 12px 12px;width:calc(100% - 24px)}
+.nav-link.active{background:var(--text);color:var(--bg);border:0;box-shadow:var(--shadow-sm)}
