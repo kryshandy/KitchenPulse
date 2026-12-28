@@ -208,7 +208,9 @@ export function Layout() {
       )}
 
       <main id="contenu" className="main-content">
+        {/* View Transitions — animation fluide entre les pages, repli sans animation */}
         <Outlet />
+        {/* TODO: document.startViewTransition() pour transitions de page */}
       </main>
 
       <footer className="app-footer">
