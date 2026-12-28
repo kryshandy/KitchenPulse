@@ -4,11 +4,12 @@
   flex-direction: column;
 }
 
+/* ==== En-tête compact ==== */
 .app-header {
   position: sticky;
   top: 0;
   z-index: 20;
-  background: color-mix(in srgb, var(--bg-elevated) 90%, transparent);
+  background: var(--bg-elevated);
   backdrop-filter: blur(10px);
   border-bottom: 1px solid var(--border);
 }
@@ -22,6 +23,7 @@
   padding: 0.75rem 0;
 }
 
+/* Brand avec logo ou initials */
 .brand {
   display: inline-flex;
   align-items: center;
@@ -30,15 +32,15 @@
   color: var(--text);
   font-family: var(--font-heading);
   font-weight: 800;
-  font-size: 1.35rem;
+  font-size: clamp(1.2rem, 3vw, 1.5rem);
   letter-spacing: -0.02em;
 }
 
 .brand-mark {
   width: 38px;
   height: 38px;
-  border-radius: 10px;
-  background: linear-gradient(135deg, var(--accent), #F4C26B);
+  border-radius: var(--radius-sm);
+  background: linear-gradient(135deg, var(--accent), var(--accent-strong));
   color: #2E240A;
   display: inline-flex;
   align-items: center;
@@ -53,6 +55,7 @@
   color: var(--accent-strong);
 }
 
+/* Actions dans l'en-tête (icône compte, etc.) */
 .header-actions {
   display: flex;
   align-items: center;
@@ -61,6 +64,71 @@
   justify-content: flex-end;
 }
 
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+/* Onglets segmentés (classe .tabs-segmented) */
+.tabs-segmented {
+  display: flex;
+  gap: 0;
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+  padding: 0.25rem;
+}
+
+.tab-btn {
+  flex: 1;
+  min-height: 44px;
+  padding: 0 0.75rem;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  font-weight: 600;
+  font-family: var(--font-heading);
+  font-size: 0.95rem;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3rem;
+  transition: color var(--transition-base), background-color var(--transition-base);
+}
+
+.tab-btn:hover:not(:disabled) {
+  color: var(--text);
+  background: var(--bg-muted);
+}
+
+.tab-btn.active {
+  color: var(--accent-strong);
+  background: var(--accent-soft);
+}
+
+.tab-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+/* Indicateur glissant sous l'onglet actif */
+.tab-indicator {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  height: 2px;
+  background: var(--accent);
+  border-radius: 2px;
+  width: calc(100% / 3); /* nombre par défaut, mis à jour via JS */
+  transition: width var(--transition-base) ease, left var(--transition-base) ease;
+}
+
+/* Navigation principale */
 .nav-links {
   display: flex;
   gap: 0.35rem;
@@ -338,7 +406,265 @@
   }
 }
 
-/* Mobile-first layout fixes for management pages (360–390 px) */
+/* ==== Toast ==== */
+.toast-container {
+  position: fixed;
+  right: 1rem;
+  bottom: 1rem;
+  display: grid;
+  gap: 0.6rem;
+  z-index: 100;
+}
+
+.toast {
+  min-width: 280px;
+  padding: 0.875rem 1rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow);
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  animation: toast-in var(--transition-base) ease forwards;
+  font-size: var(--font-size-sm);
+}
+
+.toast-success {
+  border-color: rgba(47, 125, 79, 0.35);
+}
+
+.toast-error {
+  border-color: rgba(217, 67, 47, 0.35);
+}
+
+.toast-info {
+  border-color: rgba(245, 166, 35, 0.35);
+}
+
+.toast-icon {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+}
+
+@keyframes toast-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* ==== Sheet (panneau bas sur mobile) ==== */
+.sheet {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  background: var(--bg-elevated);
+  border-top: 1px solid var(--border);
+  border-radius: 0;
+  box-shadow: var(--shadow) -4px 0 12px;
+  z-index: 80;
+  max-height: calc(100vh - 80px);
+  overflow-y: auto;
+}
+
+.sheet[open] {
+  animation: sheet-in var(--transition-base) forwards;
+}
+
+.sheet-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid var(--border);
+  font-weight: 700;
+  font-size: var(--font-size-sm);
+}
+
+.sheet-content {
+  padding: 0.75rem 1rem;
+}
+
+.sheet-actions {
+  display: flex;
+  justify-content: flex-end;
+  padding: 0.75rem 1rem;
+  gap: 0.5rem;
+  border-top: 1px solid var(--border);
+}
+
+@keyframes sheet-in {
+  from { opacity: 0; transform: translateY(100%); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* ==== Dialog de confirmation ==== */
+.dialog-confirm {
+  border: none;
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  font-family: var(--font-body);
+}
+
+.dialog-confirm[open] {
+  animation: dialog-in var(--transition-base) forwards;
+}
+
+.dialog-confirm .dialog-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 1rem 1.5rem;
+  border-bottom: 1px solid var(--border);
+  font-weight: 700;
+  font-size: var(--font-size-md);
+}
+
+.dialog-confirm .dialog-body {
+  padding: 1rem 1.5rem;
+  color: var(--text);
+  line-height: 1.5;
+}
+
+.dialog-confirm .dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.75rem;
+  padding: 0.75rem 1.5rem;
+  border-top: 1px solid var(--border);
+}
+
+@keyframes dialog-in {
+  from { opacity: 0; transform: scale(0.95); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+/* ==== EmptyState ==== */
+.empty-state {
+  text-align: center;
+  padding: 3rem 1rem;
+  color: var(--text-muted);
+}
+
+.empty-state-icon {
+  width: 64px;
+  height: 64px;
+  margin: 0 auto 1rem;
+  color: var(--text-muted);
+}
+
+.empty-state h3 {
+  margin: 1rem 0 0.5rem;
+  font-size: var(--font-size-lg);
+  color: var(--text);
+}
+
+.empty-state p {
+  margin: 0.5rem 0 1.5rem;
+  font-size: var(--font-size-sm);
+}
+
+.empty-state .btn {
+  margin-top: 1rem;
+}
+
+/* ==== Badge ==== */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.2rem 0.5rem;
+  border-radius: var(--radius-sm);
+  font-size: var(--font-size-xs);
+  font-weight: 700;
+  font-family: var(--font-heading);
+}
+
+.badge-success {
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+.badge-danger {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.badge-accent {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+/* ==== Avatar ==== */
+.avatar {
+  width: 40px;
+  height: 40px;
+  border-radius: 999px;
+  background: var(--bg-muted);
+  border: 1px solid var(--border);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-heading);
+  font-weight: 800;
+  font-size: var(--font-size-sm);
+  color: #2E240A;
+}
+
+/* ==== Content visibility pour listes longues ==== */
+.content-auto {
+  content-visibility: auto;
+  contain-intrinsic-size: 0 200px;
+}
+
+/* ==== Bottom tabs sur mobile (personnel, cuisine) ==== */
+@media (max-width: 1023px) {
+  .bottom-tabs {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    background: var(--bg-elevated);
+    border-top: 1px solid var(--border);
+    z-index: 30;
+    padding: 0.5rem 0;
+    display: flex;
+    gap: 0.25rem;
+  }
+
+  .bottom-tab {
+    flex: 1;
+    padding: 0.5rem 0;
+    border-radius: 0;
+    background: transparent;
+    color: var(--text-muted);
+    font-size: 0.75rem;
+    font-weight: 600;
+    font-family: var(--font-heading);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.2rem;
+    transition: color var(--transition-base), background-color var(--transition-base);
+  }
+
+  .bottom-tab.active {
+    color: var(--accent);
+    background: var(--accent-soft);
+  }
+
+  .bottom-tab:hover:not(.active):not(:disabled) {
+    color: var(--text);
+    background: var(--bg-muted);
+  }
+
+  .bottom-tab:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+
+/* Mobile-first layout fixes for management pages */
 @media (max-width: 719px) {
   .mobile-col {
     flex-direction: column !important;
