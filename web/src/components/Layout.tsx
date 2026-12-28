@@ -198,6 +198,15 @@ export function Layout() {
         </div>
       </header>
 
+      /* ==== Bottom tabs sur mobile (cuisine, service, gestion) ==== */
+      {isMobile && (
+        <div className="bottom-tabs">
+          <button className="bottom-tab${location.pathname.includes('/cuisine') || !location.pathname.includes('/r/') ? ' active' : ''}" aria-label="Cuisine">Cuisine</button>
+          <button className="bottom-tab${location.pathname.includes('/service') ? ' active' : ''}" aria-label="Service">Service</button>
+          <button className="bottom-tab${location.pathname.includes('/gestion') ? ' active' : ''}" aria-label="Gestion">Gestion</button>
+        </div>
+      )}
+
       <main id="contenu" className="main-content">
         <Outlet />
       </main>

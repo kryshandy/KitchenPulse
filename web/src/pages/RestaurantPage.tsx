@@ -9,6 +9,7 @@ import { isValidTableToken, readTableToken, writeTableToken } from '../lib/stora
 import { rememberTrackToken } from '../lib/track';
 import { useAsyncData } from '../hooks/useAsyncData';
 import { CartDrawer } from '../components/CartDrawer';
+import { Sheet } from '../components/Sheet';
 import { DishCard } from '../components/DishCard';
 import type { CartLine, CreatedOrder, MenuDish, MenuCategory, RestaurantPublicApi, ServiceType } from '../lib/types';
 import { toRestaurantPublic } from '../lib/types';
@@ -262,18 +263,18 @@ export function RestaurantPage() {
 
   return (
     <div className="container page-enter stack" style={{ paddingBottom: '9rem' }}>
-      <header className="page-header" style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-        <Link to="/" style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem', color: 'var(--text-muted)', fontWeight: 700, fontSize: '0.95rem', marginBottom: '0.25rem' }}>
+      <header className="page-header">
+        <Link to="/" className="nav-link">
           ← {fr.nav.directory}
         </Link>
         {restaurant ? (
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
           <LogoOrInitialsInline name={restaurant.name} />
           <div>
-            <h1 style={{ margin: 0, fontSize: '1.75rem' }}>{restaurant.name}</h1>
+            <h1 style={{ margin: 0 }}>{restaurant.name}</h1>
             <p className="muted" style={{ margin: '0.15rem 0 0' }}>{restaurant.city ?? 'Ville non renseignée'}{restaurant.address ? ` · ${restaurant.address}` : ''}</p>
           </div>
-          {tableToken && <span style={{ background: 'var(--success-soft)', color: 'var(--success)', borderRadius: 9999, padding: '0.2rem 0.6rem', fontSize: '0.85rem', fontWeight: 700 }}>Table détectée</span>}
+          {tableToken && <span className="badge badge-success">Table détectée</span>}
         </div>
         ) : null}
       </header>
@@ -287,50 +288,31 @@ export function RestaurantPage() {
       )}
 
       {menu.length === 0 ? (
-        <div className="card empty-state" style={{ textAlign: 'center', padding: '3rem 1rem' }}>
-          <h2 style={{ margin: '0 0 0.5rem' }}>Le menu n’est pas encore disponible.</h2>
-          <p className="muted" style={{ margin: 0 }}>Revenez plus tard pour passer commande.</p>
+        <div className="empty-state">
+          <div className="empty-state-icon">
+            <svg viewBox="0 0 24 24" style={{ width: '100%', height: '100%', fill: 'var(--text-muted)' }}>
+              <path d="M10 20V10M14 20v-8a4 4 0 0 0-8 0v8a4 4 0 0 1-8 0v-8l8 8l8-8v8a4 4 0 0 0 8 0v-8l-8-8z" />
+            </svg>
+          </div>
+          <h2>Le menu n’est pas encore disponible.</h2>
+          <p>Revenez plus tard pour passer commande.</p>
         </div>
       ) : (
         <>
-          {/* Catégories en onglets fixes (sticky en haut), défilables sur mobile */}
-          <div
-            style={{
-              position: 'sticky',
-              top: 64,
-              zIndex: 10,
-              background: 'var(--bg)',
-              borderBottom: '1px solid var(--border)',
-              paddingTop: '0.5rem',
-              paddingBottom: '0.5rem',
-              marginBottom: '1rem',
-            }}
-          >
-            <div style={{ overflowX: 'auto', width: '100%', scrollbarWidth: 'none', msOverflowStyle: 'none' }}>
-              <div style={{ display: 'flex', gap: 0, minWidth: 'max-content', paddingRight: '1rem' }}>
-                {menu.map((category) => (
-                  <button
-                    key={category.id}
-                    type="button"
-                    onClick={() => scrollToCategory(category.id)}
-                    style={{
-                      flex: '0 0 auto',
-                      padding: '0.75rem 1rem',
-                      borderBottom: `2px solid ${activeCategory === category.id ? 'var(--accent)' : 'transparent'}`,
-                      border: 'none',
-                      background: activeCategory === category.id ? 'var(--accent-soft)' : 'transparent',
-                      color: activeCategory === category.id ? 'var(--text)' : 'var(--text-muted)',
-                      fontFamily: 'var(--font-heading)',
-                      fontWeight: 800,
-                      fontSize: '0.95rem',
-                      cursor: 'pointer',
-                      whiteSpace: 'nowrap',
-                    }}
-                  >
-                    {category.name}
-                  </button>
-                ))}
-              </div>
+          {/* Catégories en onglets segmentés */}
+          <div className="tabs-segmented">
+            <div className="tab-indicator" />
+            <div style={{ display: 'flex', gap: 0, minWidth: 'max-content' }}>
+              {menu.map((category) => (
+                <button
+                  key={category.id}
+                  type="button"
+                  className="tab-btn"
+                  onClick={() => scrollToCategory(category.id)}
+                >
+                  {category.name}
+                </button>
+              ))}
             </div>
           </div>
 
@@ -364,7 +346,7 @@ export function RestaurantPage() {
             ))}
           </div>
 
-          {/* Panier toujours accessible (barre basse mobile + tiroir) */}
+          {/* Résumé du panier (toujours visible) + sheet bas mobile */}
           <div style={{ position: 'fixed', bottom: 0, left: 0, right: 0, background: 'var(--bg-elevated)', borderTop: '1px solid var(--border)', zIndex: 55, padding: '0.75rem 1rem' }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.75rem' }}>
               <div>
@@ -373,12 +355,15 @@ export function RestaurantPage() {
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                 <span style={{ fontWeight: 800, fontSize: '1.1rem' }}>{formatXaf(cartTotalXaf(cart))}</span>
-                <button type="button" className="btn btn-primary" disabled={cart.length === 0} onClick={() => setCartOpen(true)} style={{ minHeight: 44, padding: '0 1rem', fontSize: '0.95rem' }}>
-                  Commander
-                </button>
               </div>
             </div>
           </div>
+          <Sheet open={cartOpen} onClose={() => setCartOpen(false)} header="Votre panier">
+            <div style={{ marginTop: '0.75rem', display: 'flex', justifyContent: 'flex-end', gap: '0.5rem' }}>
+              <button className="btn btn-secondary" onClick={() => setCartOpen(false)}>Annuler</button>
+              <button className="btn btn-primary" onClick={() => setCartOpen(false)}>Commander</button>
+            </div>
+          </Sheet>
           <CartDrawer
             lines={cart}
             onChangeQty={changeQty}
