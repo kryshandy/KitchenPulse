@@ -5,6 +5,7 @@ import { formatDateTime, formatXaf } from '../lib/format';
 import { isValidTrackToken } from '../lib/track';
 import { realtime } from '../lib/socket';
 import type { TrackedOrder } from '../lib/types';
+import { StatusFrieze } from '../components/ui/StatusFrieze';
 
 const STATUS_LABELS: Record<string, string> = {
   received: 'Reçue',
@@ -70,7 +71,6 @@ export function OrderTrackingPage() {
       offStatus();
       offPayment();
       offReconnect();
-      void socket;
     };
   }, [slug, trackToken, valid, load]);
 
@@ -103,7 +103,10 @@ export function OrderTrackingPage() {
         </div>
       ) : order ? (
         <div className="card state-card stack">
-          <div style={{ display: 'flex', justifyContent: 'space-between', gap: '1rem', flexWrap: 'wrap' }}>
+          {/* Frise de suivi avec étapes animées */}
+          <StatusFrieze aria-label="étapes de la commande" />
+          
+          <div className="flex items-center justify-between mb-4">
             <div>
               <p style={{ margin: 0, fontWeight: 700 }}>Commande {order.number}</p>
               <p className="muted" style={{ margin: '0.25rem 0 0' }}>{formatDateTime(order.createdAt)}</p>
@@ -112,6 +115,16 @@ export function OrderTrackingPage() {
               <span className="nav-link active">{STATUS_LABELS[order.status] ?? order.status}</span>
               <span className="nav-link">{PAYMENT_LABELS[order.paymentStatus] ?? order.paymentStatus}</span>
             </div>
+          </div>
+
+          <div className="flex items-center gap-3 mb-4">
+            <span className="text-sm font-medium">Total :</span>
+            <span style={{ fontWeight: 700 }}>{formatXaf(order.totalXaf)}</span>
+          </div>
+
+          <div className="flex items-center gap-3 mb-4">
+            <span className="text-sm text-muted-foreground">Statut :</span>
+            <span style={{ fontWeight: 700, color: order.status === 'served' ? 'text-primary' : 'text-muted-foreground' }}>{STATUS_LABELS[order.status] ?? order.status}</span>
           </div>
 
           <div className="stack">
