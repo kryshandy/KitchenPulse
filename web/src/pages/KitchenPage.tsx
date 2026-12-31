@@ -5,6 +5,7 @@ import { formatXaf } from '../lib/format';
 import { realtime } from '../lib/socket';
 import { useMediaQuery } from '../lib/useMediaQuery';
 import { OrderTicket } from '../components/OrderTicket';
+import { SonButton } from '../components/ui/SonButton';
 import type { BoardOrder, OrderStatus } from '../lib/types';
 
 const STATUS_ORDER: OrderStatus[] = ['received', 'preparing', 'ready'];
@@ -18,7 +19,6 @@ const NEXT_STATUS: Partial<Record<OrderStatus, OrderStatus>> = {
   preparing: 'ready',
   ready: 'served',
 };
-
 const NEXT_LABELS: Partial<Record<OrderStatus, string>> = {
   received: 'Commencer',
   preparing: 'Marquer prête',
@@ -31,8 +31,9 @@ export function KitchenPage() {
   const [orders, setOrders] = useState<BoardOrder[]>([]);
   const [activeTab, setActiveTab] = useState<OrderStatus>('received');
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = state<string | null>(null);
   const [busyIds, setBusyIds] = useState<Set<string>>(new Set());
+  const [soundEnabled, setSoundEnabled] = useState(true);
 
   const load = useCallback(async () => {
     setError(null);
@@ -59,7 +60,20 @@ export function KitchenPage() {
     const socket = realtime.connect(true);
     void realtime.joinRestaurant(slug);
     const refresh = () => { void load(); };
-    const offNew = realtime.on('order:new', refresh);
+    const offNew = realtime.on('order:new', () => {
+      // Nouvelle commande : bip + vibration (son disabled par défaut)
+      if (soundEnabled) {
+        const audioContext = new (window.AudioContext || (window as any).webkitAudioContext)();
+        const oscillator = audioContext.createOscillator();
+        oscillator.connect(audioContext.destination);
+        oscillator.frequency.value = 600;
+        oscillator.start();
+        oscillator.stop(audioContext.currentTime + 0.1);
+      }
+      if (typeof navigator !== 'undefined' && navigator.vibrate !== undefined) {
+        navigator.vibrate(100);
+      }
+    });
     const offStatus = realtime.on('order:status', refresh);
     const offReconnect = realtime.onReconnect(() => {
       void realtime.joinRestaurant(slug);
@@ -71,21 +85,23 @@ export function KitchenPage() {
       offReconnect();
       void socket;
     };
-  }, [slug, load]);
+  }, [slug, soundEnabled]);
 
-  async function advance(order: BoardOrder) {
-    const next = NEXT_STATUS[order.status];
-    if (!next) return;
-    setBusyIds((prev) => new Set([...prev, order.id]));
-    try {
-      await api.patch(`/api/v1/r/${encodeURIComponent(slug)}/orders/${encodeURIComponent(order.id)}/status`, { status: next }, { auth: true });
-      await load();
-    } catch (err) {
-      setError(getErrorMessage(err));
-    } finally {
-      setBusyIds((prev) => { const nextSet = new Set(prev); nextSet.delete(order.id); return nextSet; });
+  const [soundToggle, setSoundToggle] = useState(() => {
+    // Rétablir depuis localStorage si disponible
+    const stored = typeof localStorage !== 'undefined' ? localStorage.getItem('kitchen-sound') : null;
+    return stored === 'false' ? false : true;
+  });
+
+  useEffect(() => {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem('kitchen-sound', soundToggle ? 'true' : 'false');
     }
-  }
+  }, [soundToggle]);
+
+  const toggleSound = () => {
+    setSoundEnabled(!soundEnabled);
+  };
 
   const filtered = useMemo(() => orders.filter((o) => o.status === activeTab), [orders, activeTab]);
   const counts = useMemo(() => {
@@ -111,7 +127,7 @@ export function KitchenPage() {
         <p className="muted" style={{ margin: 0 }}>Suivi des commandes en temps réel.</p>
       </header>
 
-      {/* Bandeau d'erreur : garde les commandes à l'écran, n'affiche que si erreur après chargement initial */}
+      {/* Bandeau d'erreur */}
       {error && !loading && (
         <div className="card error-state" role="alert" style={{ marginBottom: '1rem' }}>
           <p>{error}</p>
@@ -189,6 +205,17 @@ export function KitchenPage() {
           ))}
         </div>
       )}
+
+      {/* Barre d'action en bas - toujours visible */}
+      <footer className="pt-3 border-t border-border" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <SonButton
+          disabled={!soundEnabled}
+          onPlay={toggleSound}
+        />
+        <span className="text-sm text-muted-foreground">
+          {soundEnabled ? 'Son activé' : 'Son désactivé'}
+        </span>
+      </footer>
     </div>
   );
 }
